@@ -40,6 +40,7 @@ from graficos_uf import ler_horario, ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO
 
 COR_UTIL, COR_FDS = '#2a78d6', '#eb6834'
 ANO = 2030          # ano analisado (definido em main pelo --ano)
+N_CEN = 10          # número de cenários (definido em main pelos dados)
 DIAS_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 VAR_INFO = {'vergnd': ('Vertimento renovável (sem GD)', 'GWh/dia'),
             'gergnd': ('Geração renovável', 'GWh/dia'),
@@ -159,7 +160,7 @@ def _ajusta_faixas(ax, axc, vmax, cmin, cmax, frac_caixas=0.58, frac_carga=0.40)
 
 
 def grafico_diario(nome, j, v, X, C, tipos, saida):
-    """Uma figura por estado e variável: 12 painéis (meses); cada dia = caixa dos 10 cenários."""
+    """Uma figura por estado e variável: 12 painéis (meses); cada dia = caixa dos cenários."""
     energia = v != 'businj'
     tit, un = VAR_INFO[v]
     Xe = X[..., j] if j is not None else X.sum(axis=-1)
@@ -217,7 +218,7 @@ def grafico_diario(nome, j, v, X, C, tipos, saida):
     titulo = 'Brasil' if j is None else f'{nome} ({REGIAO_DA_UF[nome]})'
     fig.suptitle(f'{titulo} — {tit.lower()} por dia ({un}), {ANO}', x=0.01, y=0.985, ha='left',
                  fontsize=14, fontweight='bold')
-    fig.text(0.01, 0.004, 'Caixa = 10 cenários (mínimo a máximo, linha = mediana). Eixo da esquerda: ' + un +
+    fig.text(0.01, 0.004, f'Caixa = {N_CEN} cenários (mínimo a máximo, linha = mediana). Eixo da esquerda: ' + un +
              '; eixo da direita: carga do SIN (GW), entrada do SDDP, igual em todos os cenários.',
              fontsize=8.5, color=TEXTO2)
     fig.tight_layout(rect=(0, 0.01, 1, 0.955), h_pad=1.6, w_pad=2.5)
@@ -332,7 +333,7 @@ def grafico_resumo(saidas, ufs, semanas, C, saida):
     ax.grid(axis='x', color=GRADE, linewidth=0.6)
     ax.set_axisbelow(True)
     ax.set_xlabel(f'Vertimento médio por dia em {ANO} (GWh/dia)')
-    ax.set_title('Por estado — caixa = 10 cenários; % = fim de semana em relação ao dia útil', loc='left', fontsize=10)
+    ax.set_title(f'Por estado — caixa = {N_CEN} cenários; % = fim de semana em relação ao dia útil', loc='left', fontsize=10)
     ax.plot([], [], color=COR_UTIL, linewidth=6, alpha=0.6, label=f'dias úteis ({nu} dias)')
     ax.plot([], [], color=COR_FDS, linewidth=6, alpha=0.6, label=f'fins de semana ({nf} dias)')
     ax.legend(loc='lower right', fontsize=8, frameon=False)
@@ -350,7 +351,7 @@ def grafico_resumo(saidas, ufs, semanas, C, saida):
     ax.grid(axis='x', color=GRADE, linewidth=0.6)
     ax.set_axisbelow(True)
     ax.set_xlabel('GWh/dia')
-    ax.set_title('Brasil — vertimento médio por dia (caixa = 10 cenários)', loc='left', fontsize=10)
+    ax.set_title(f'Brasil — vertimento médio por dia (caixa = {N_CEN} cenários)', loc='left', fontsize=10)
     ax = axs[2]
     ax.barh([0.2, -0.2], [cu, cf], height=0.34, color=[COR_UTIL, COR_FDS])
     ax.text(cu, 0.2, f' {cu:.1f} GW'.replace('.', ','), va='center', fontsize=8, color=TEXTO2)
@@ -467,7 +468,7 @@ def main():
     p.add_argument('--ano', type=int, default=2030)
     p.add_argument('--saida')
     a = p.parse_args()
-    global ANO
+    global ANO, N_CEN
     ANO = a.ano
     saida = a.saida or os.path.join(a.pasta, 'analise_semana')
     os.makedirs(saida, exist_ok=True)
@@ -494,6 +495,7 @@ def main():
                 sys.exit(f'ERRO: {v} tem estados diferentes dos outros arquivos')
     if 'vergnd' not in saidas:
         sys.exit(f'ERRO: não achei vergnd_uf_horario.csv em {a.pasta}')
+    N_CEN = saidas['vergnd'][0].shape[0]
 
     tipos = tipo_dos_dias(semanas)
     with open(os.path.join(saida, 'dias.csv'), 'w', encoding='utf-8-sig') as f:
