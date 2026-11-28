@@ -351,8 +351,13 @@ EXEMPLO COM DADOS REAIS: rodar_exemplo_cmo.bat  -> exemplo_cmo.py
    Saída em resultados_uf\gargalo_subsistema: exemplo_cmo_<SUB>_<hora>h_<fonte>.txt (as contas)
    e .csv (todos os momentos). Lê o cmgbus e o vergnd/envetu: leva alguns minutos.
 
-barras_uf.py (sem .bat) refaz as tabelas barras_uf.csv / usinas_renovaveis_uf.csv a partir
-do deck, se a rede mudar:  python barras_uf.py "<pasta do caso>" "<pasta de saída>"
+TABELAS DE ESTADO PARA OUTRO DECK: rodar_tabelas_uf.bat  -> barras_uf.py
+   Use quando trocar de deck (barras ou usinas novas). Pergunta a pasta do deck e refaz, nesta
+   pasta, de uma vez: barras_uf.csv, usinas_renovaveis_uf.csv, conexoes_usinas_uf.csv (renováveis,
+   hidrelétricas e térmicas), cargas_uf.csv e resumo_uf.csv. As tabelas atuais são guardadas antes
+   em tabelas_anteriores. Hidrelétricas e térmicas ligadas pelas unidades (hydrounit??/thermunit??)
+   e as baterias (cbattery??) são lidas direto do deck em cada etapa: só precisam das barras novas
+   no barras_uf.csv.
 
 
 SE DER ERRO
