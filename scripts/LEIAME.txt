@@ -23,7 +23,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
   2. Estágios para os gráficos por estado (ex.: 2 13 = jan a dez de 2030; Enter = todos)
   3. Ano (Enter = 2030)
 
-Ele roda as 10 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 11 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -240,9 +240,12 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    Lê o cmgbus e o vergnd inteiros de novo: leva alguns minutos.
 
 10. rodar_balanco.bat  -> balanco_uf.py
-   Balanço de cada estado e de cada subsistema, hora a hora: renovável gerada + hidrelétrica + termelétrica - carga
-   = injeção líquida ("outros" = baterias, déficit e diferenças), junto com o vertimento por
-   gargalo e por excesso. Mostra o que estava gerando no estado quando houve corte.
+   Balanço de cada estado, de cada subsistema e do SIN completo, hora a hora: renovável gerada +
+   hidrelétrica + termelétrica + descarga das baterias - carga - carga das baterias = injeção
+   líquida ("outros" = déficit e diferenças), junto com o vertimento por gargalo e por excesso.
+   Mostra o que estava gerando no estado quando houve corte. As baterias entram se a pasta do caso
+   tiver gerbat (.hdr/.bin) e, de preferência, batstg e batstgi; a barra de cada bateria vem do
+   cbattery??.dat do deck.
    Precisa na pasta do caso: gerhid, gerter e demxba (.hdr/.bin); chidro??, ctermi??,
    hydrounit?? e thermunit??.dat do deck; e os resultados das etapas 1, 6 e 9 em resultados_uf.
    Saídas em resultados_uf\balanco_uf:
@@ -257,13 +260,65 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    hachurado do topo: vermelho = gargalo entre subsistemas, laranja = gargalo dentro do
    subsistema, cinza = excesso. Precisa do <var>_subsistema_horario.csv da etapa 1 (refaça a
    etapa 1 se ele não existir).
+   Saídas em resultados_uf\balanco_sin: o mesmo para o SIN completo (todas as barras somadas):
+   balanco_SIN.png, balanco_resumo.png e balanco_situacao_sin.csv. O vertimento por gargalo e por
+   excesso do SIN é a soma dos estados (etapa 6). Precisa do <var>_sin_horario.csv da etapa 1.
+
+11. rodar_baterias.bat  -> baterias.py
+   Carga e descarga das baterias do deck por estado, por subsistema e no SIN completo, e quanto do
+   vertimento elas absorvem. Só dados da rodada (nada estimado):
+     gerbat (.hdr/.bin)            geração da bateria em cada hora (obrigatório)
+     batstg e batstgi (.hdr/.bin)  energia armazenada no fim e no início da hora (recomendado)
+     cbattery??.dat, mbattery??.dat do deck: barra, MW (Pmax), MWh (Emax) e rendimentos de cada
+                                   bateria, valendo na data de cada mês
+   Se o gerbat tem valores negativos, positivo = descarga e negativo = carga. Se só tem valores
+   positivos (só a descarga), a carga sai do balanço da bateria:
+     carga = (batstg - batstgi + descarga / rend. descarga) / rend. carga
+   O método usado aparece na janela e em baterias_metodo.txt.
+   Horas com vertimento = horas em que renováveis do mesmo estado (subsistema, SIN) verteram mais
+   de 1 MW. A carga das baterias nessas horas é energia que era sobra (sem a carga, também teria
+   de ser vertida):
+     absorvido pelas baterias = carga das baterias nas horas com vertimento
+     % absorvido = absorvido / (vertimento que sobrou + absorvido)
+   O vertimento que sobrou é o do SDDP (já com as baterias operando). Para o número exato "com x
+   sem baterias", rode o SDDP de novo sem as baterias e compare os vertimentos.
+   Precisa também dos resultados da etapa 1 (vergnd_uf/_subsistema/_sin_horario.csv) e, para
+   separar o vertimento por gargalo e por excesso, das etapas 6 e 9.
+   Saídas em resultados_uf\baterias:
+     baterias_cadastro.csv          cada bateria: barra, estado, subsistema, MW, MWh, carga e
+                                    descarga no ano, ciclos
+     baterias_resumo_estados.csv, _subsistemas.csv, _sin.csv
+                                    MW, MWh, carga, descarga, perdas, vertimento que sobrou, carga nas
+                                    horas com vertimento (total e por causa), % absorvido e a situação
+                                    das baterias nessas horas (cheias, na potência máxima, abaixo do
+                                    máximo, paradas, descarregando)
+     baterias_mensal_estados.csv, _subsistemas.csv, _sin.csv   o mesmo, mês a mês
+     bateria_carga_<uf|subsistema|sin>_horario.csv, bateria_descarga_..., bateria_armazenado_...
+                                    hora a hora, no formato dos CSV do SDDP
+     baterias_reducao_estados.png, baterias_reducao_subsistemas.png
+                                    vertimento que sobrou + o que as baterias absorveram (%),
+                                    carga e descarga, situação das baterias nas horas com vertimento
+     bateria_SIN.png, por_estado\bateria_<UF>.png, por_subsistema\bateria_<ID>.png
+                                    por hora do dia: descarga e carga, vertimento que sobrou,
+                                    energia armazenada (% da capacidade), situação nas horas com
+                                    vertimento e mês a mês
+
+SIN COMPLETO
+   Além de estados e subsistemas, as etapas também geram o SIN completo (tudo somado):
+     etapa 1:  gergnd_sin_horario.csv, vergnd_sin_horario.csv, businj_sin_horario.csv
+     etapa 3:  graficos\SIN.png (geração e vertimento por hora do dia), mapa_calor_vergnd_sin.png,
+               mapa_calor_gergnd_sin.png, vertimento_tecnologia_sin.png
+     etapa 10: balanco_sin\balanco_SIN.png
+     etapa 11: baterias\bateria_SIN.png e baterias_resumo_sin.csv
 
 APRESENTAÇÃO: rodar_apresentacao.bat  -> apresentacao.py
    Rode depois do rodar_tudo.bat. Monta o PowerPoint
      resultados_uf\apresentacao\apresentacao_vertimento_<ano>.pptx
    com os gráficos das etapas, na ordem: mensagem principal (números), método, quanto e onde
-   (mapa do Brasil), quando, por quê (gargalo x excesso), subsistemas, linhas no limite, os 5
-   estados com mais vertimento, conclusões, limitações e anexo (demais estados e subsistemas).
+   (mapa do Brasil), SIN completo (geração, vertimento, balanço e baterias), quando, por quê
+   (gargalo x excesso), subsistemas, linhas no limite, os 5 estados com mais vertimento,
+   baterias (quanto do vertimento absorvem, por estado e subsistema), conclusões, limitações e
+   anexo (demais estados e subsistemas).
    - Os títulos com números são calculados dos CSVs (nada digitado à mão). Revise as frases
      de conclusão no PowerPoint.
    - Gera também mapa_vertimento_uf.png (mapa do Brasil: GWh vertidos e % por gargalo, por
@@ -281,8 +336,8 @@ APRESENTAÇÃO DETALHADA: rodar_apresentacao_detalhada.bat  -> apresentacao_deta
      resultados_uf\apresentacao\apresentacao_detalhada_<ano>.pptx
    só com ranking, tecnologia, mapa de calor e injeção x vertimento (estados e subsistemas),
    o balanço, a situação de cada hora do dia e os gráficos de circuitos (no limite,
-   com mais vertimento coincidente e não monitorados acima de 100%), na ordem: Brasil ->
-   cada subsistema -> cada estado (do maior para o menor vertimento). Cada slide tem à
+   com mais vertimento coincidente e não monitorados acima de 100%) e as baterias, na ordem:
+   SIN completo -> Brasil -> cada subsistema -> cada estado (do maior para o menor vertimento). Cada slide tem à
    direita um quadro "Como ler" e, nas anotações do apresentador, a explicação completa.
    Os balanços ocupam 2 slides cada; os gráficos de circuitos, 1 slide por parte de 20.
 

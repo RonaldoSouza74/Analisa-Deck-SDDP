@@ -6,6 +6,7 @@ pequenos, prontos para o Excel:
   <var>_uf_horario.csv        mês x cenário x hora, uma coluna por UF, no mesmo
                               formato dos CSV exportados pelo SDDP/Graf
   <var>_subsistema_horario.csv  o mesmo, uma coluna por subsistema (sistem.dat)
+  <var>_sin_horario.csv         o mesmo, uma coluna só com o SIN completo (soma de tudo)
   <var>_uf_mensal.csv         cenário (e média) x mês x UF [x tecnologia]
   <var>_agente_mensal.csv     cada usina/barra x mês, média dos cenários
 
@@ -245,6 +246,15 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None):
     w_sub.writerow((['Varies per sequence?    ', 1 if hdr['varia_cenario'] else 0] + vazio_s)[:n_col_s])
     w_sub.writerow((['# of agents             ', len(subs)] + vazio_s)[:n_col_s])
     w_sub.writerow(['Mês', 'Cenários', 'Hora'] + [u.ljust(12) for u in subs])
+    # SIN completo: soma de todos os agentes (sem a GD no vertimento), uma coluna só
+    v_sin = np.array([1.0 if ok else 0.0 for ok in usar])
+    f_sin = open(os.path.join(saida, f'{var}_sin_horario.csv'), 'w', encoding='latin-1', newline='')
+    w_sin = csv.writer(f_sin, delimiter=',', lineterminator='\r\n')
+    w_sin.writerow(['Varies per block?       ', 2, 'Unit    ', un_hora.ljust(7), hdr['tipo_estagio'],
+                    hdr['mes_ini'], hdr['ano_ini']])
+    w_sin.writerow(['Varies per sequence?    ', 1 if hdr['varia_cenario'] else 0, '', ''])
+    w_sin.writerow(['# of agents             ', 1, '', ''])
+    w_sin.writerow(['Mês', 'Cenários', 'Hora', 'SIN'.ljust(12)])
 
     mensal = np.zeros((n_cen, n_est, len(grupos)))   # soma (energia) ou média (MW)
     agente = np.zeros((n_est, n_ag))                  # média dos cenários
@@ -258,9 +268,11 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None):
             x = np.asarray(bloco[c], dtype=np.float64) * fator        # horas x agentes
             por_uf = x @ M_uf
             por_sub = x @ M_sub
+            por_sin = x @ v_sin
             for h in range(nh):
                 w_hora.writerow([e + 1, c + 1, h + 1] + [num(v) for v in por_uf[h]])
                 w_sub.writerow([e + 1, c + 1, h + 1] + [num(v) for v in por_sub[h]])
+                w_sin.writerow([e + 1, c + 1, h + 1, num(por_sin[h])])
             red = x.sum(axis=0) if energia else x.mean(axis=0)        # por agente no mês
             mensal[c, e] = red @ M_grp
             agente[e] += red / n_cen
@@ -268,6 +280,7 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None):
         print(f'  [{var}] estágio {e + 1} de {ini} a {fim} ({MESES[mes - 1]}/{ano}) ok - {dec:.0f} s')
     f_hora.close()
     f_sub.close()
+    f_sin.close()
 
     # --- mensal por UF (e tecnologia) ---------------------------------------
     medida = 'energia_MWh' if energia else f'media_{un_saida}'

@@ -18,6 +18,7 @@ import apresentacao                                                             
 import apresentacao_detalhada                                                     # noqa: E402
 import balanco_uf                                                                 # noqa: E402
 import barras_uf                                                                  # noqa: E402
+import baterias                                                                   # noqa: E402
 import exemplo_cmo                                                                # noqa: E402
 import gargalo_cmo                                                                # noqa: E402
 import gargalo_linhas                                                             # noqa: E402
@@ -30,7 +31,7 @@ import relacao_gargalo                                                          
 FERRAMENTAS = {m.__name__: m for m in (
     agrega_saidas_uf, limites_uf, graficos_uf, analise_semana_carga, margem_barras,
     gargalo_cmo, gargalo_linhas, relacao_gargalo, gargalo_subsistema, balanco_uf,
-    apresentacao, apresentacao_detalhada, exemplo_cmo, barras_uf)}
+    apresentacao, apresentacao_detalhada, exemplo_cmo, barras_uf, baterias)}
 
 
 class _Tee:

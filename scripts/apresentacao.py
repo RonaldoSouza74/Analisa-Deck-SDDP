@@ -1,10 +1,11 @@
-"""Monta a apresentação (PowerPoint .pptx) com os gráficos e números das etapas 1 a 10.
+"""Monta a apresentação (PowerPoint .pptx) com os gráficos e números das etapas 1 a 11.
 
 Roda depois do rodar_tudo.bat. Lê os PNGs e CSVs de <caso>\\resultados_uf e:
   - gera 2 gráficos próprios, só com dados do ano e sem a geração distribuída (dos CSVs do
     gargalo_cmo): mapa_vertimento_uf.png (mapa do Brasil por estado) e tecnologia_uf.png;
   - monta os slides na ordem: mensagem principal, método, quanto e onde, quando, por quê
-    (gargalo x excesso), subsistemas, linhas, estados com mais vertimento, conclusões e anexo;
+    (gargalo x excesso), SIN completo, subsistemas, linhas, estados com mais vertimento, baterias,
+    conclusões e anexo;
   - os títulos com números são calculados dos CSVs (nada digitado à mão); cada slide traz a
     fonte (arquivo de origem) no rodapé e um texto de apoio nas anotações do apresentador.
 Slides cujo gráfico não existe são pulados (a lista sai no fim).
@@ -79,6 +80,32 @@ def fnum(x):
 # ----------------------------------------------------------------------------
 # números (todos dos CSVs das etapas)
 # ----------------------------------------------------------------------------
+# explicações das baterias (usadas também na apresentação detalhada)
+TEXTO_BATERIAS = [
+    '• Tudo sai da própria rodada do SDDP: gerbat (geração da bateria em cada hora), batstg/batstgi (energia '
+    'armazenada) e o cadastro do deck (cbattery/mbattery: barra, MW e MWh de cada bateria valendo em cada mês).',
+    '• Estado e subsistema da bateria = os da barra onde ela está ligada.',
+    '• Horas com vertimento = horas em que renováveis do mesmo estado (ou subsistema, ou do SIN) verteram mais de 1 MW.',
+    '• Nessas horas sobrava energia renovável ali: a energia que entrou nas baterias era sobra, que sem a carga também '
+    'teria de ser vertida. Por isso: absorvido pelas baterias = carga das baterias nas horas com vertimento.',
+    '• % absorvido = absorvido ÷ (vertimento que sobrou + absorvido): a parte do excedente que as baterias '
+    'conseguiram guardar.',
+    '• O vertimento que sobrou é o do SDDP, já com as baterias operando. A situação das baterias nessas horas (cheias, '
+    'carregando na potência máxima, abaixo do máximo, paradas ou descarregando) mostra por que não absorveram mais.',
+    '• O número exato "com × sem baterias" pede uma segunda rodada do SDDP sem as baterias.']
+LER_BAT = ['Como ler',
+           '• Em cima, à esquerda: descarga (para cima) e carga (para baixo) por hora do dia; linha laranja = '
+           'vertimento que sobrou.',
+           '• Em cima, à direita: energia armazenada (% da capacidade).',
+           '• Embaixo, à esquerda: horas com vertimento, pela situação das baterias.',
+           '• Embaixo, à direita: mês a mês.']
+LER_BAT_RED = ['Como ler',
+               '• Esquerda: vertimento que sobrou (vermelho = gargalo, laranja = gargalo dentro do subsistema, cinza = '
+               'excesso) e, em rosa, o que as baterias absorveram; % = parte absorvida.',
+               '• Meio: energia carregada (nas horas com vertimento e nas outras) e descarregada.',
+               '• Direita: situação das baterias nas horas com vertimento.']
+
+
 def numeros(res):
     N = {}
     rows = ler_csv(os.path.join(res, 'gargalo_cmo', 'vertimento_causa_uf_mensal.csv'))
@@ -437,14 +464,20 @@ def main():
     if 'fds' in N:
         u_, f_ = N['fds']
         cartoes.append((f'{br(f_)} × {br(u_)}', 'GWh/dia de vertimento: fim de semana × dia útil'))
+    bat_ = (ler_csv(os.path.join(res, 'baterias', 'baterias_resumo_sin.csv')) or [None])[0]
+    if bat_ and fnum(bat_['carga_GWh']) > 0:
+        cartoes.append((f'{br(fnum(bat_["pct_absorvido_pelas_baterias"]), 1)}%',
+                        f'do excedente renovável nas horas com vertimento absorvido pelas baterias '
+                        f'({br(fnum(bat_["carga_nas_horas_com_vertimento_GWh"]))} GWh)'))
     if cartoes:
-        D.numeros('Mensagem principal', cartoes, fonte='gargalo_cmo, gargalo_subsistema e analise_semana (CSVs)',
+        D.numeros('Mensagem principal', cartoes[:6], fonte='gargalo_cmo, gargalo_subsistema e analise_semana (CSVs)',
                   notas='Números calculados automaticamente dos CSVs das etapas. Ajuste o texto se quiser.')
 
     D.texto('Caso e método', [
         f'• Saídas horárias do SDDP para {ano} (simulação com rede elétrica, fluxo DC), média dos cenários.',
         '• Somente dados de entrada e saída do SDDP: vergnd, gergnd, envetu, cmgbus, businj, acline_flow, '
-        'transformer_flow, interc, gerhid, gerter, demxba e os arquivos do deck (rede, usinas, carga).',
+        'transformer_flow, interc, gerhid, gerter, demxba, gerbat, batstg/batstgi e os arquivos do deck (rede, usinas, '
+        'carga, baterias).',
         '• Estado da usina = UF da barra de conexão; subsistema = o da barra (dbus.dat / sistem.dat).',
         '• A geração distribuída (MMGD/OMGD) fica fora do vertimento: na operação real ela não é cortada '
         '(no deck tem custo de corte 11 $/MWh, contra 10 das centralizadas).',
@@ -472,6 +505,24 @@ def main():
         '• "Abaixo" quer dizer mais de 1 $/MWh abaixo. Diferenças menores aparecem por perdas e arredondamentos e não '
         'indicam linha no limite; por isso são tratadas como preço igual.',
         '• A geração distribuída (MMGD/OMGD) fica fora: na operação real ela não é cortada.'])
+
+    # SIN completo (todas as barras e usinas somadas)
+    bat_sin = (ler_csv(os.path.join(res, 'baterias', 'baterias_resumo_sin.csv')) or [None])[0]
+    D.secao('SIN completo', 'Vertimento, geração, balanço e baterias somando todo o sistema')
+    D.imagem('SIN completo: geração e vertimento renovável por hora do dia', 'graficos/SIN.png',
+             notas='Soma de todas as usinas renováveis do SIN (vertimento sem a geração distribuída). Caixas = variação '
+                   'entre os dias e os cenários do ano.')
+    D.imagem('SIN completo: vertimento por mês e hora do dia', 'graficos/mapa_calor_vergnd_sin.png')
+    D.imagem('SIN completo: vertimento por tecnologia', 'graficos/vertimento_tecnologia_sin.png')
+    ler_bal_sin = ['Como ler', '• Abaixo da linha preta: carga do SIN.', '• Rosa acima da carga: carga das baterias.',
+                   '• Hachurado no topo: vertido (vermelho = gargalo, cinza = excesso).',
+                   '• Embaixo: térmica, hidro e baterias em cada situação da hora.']
+    D.imagem('SIN completo: o que estava gerando quando houve corte', 'balanco_sin/balanco_SIN.png',
+             lateral=ler_bal_sin, partes=2)
+    if bat_sin:
+        D.imagem(f'SIN completo: as baterias absorveram {br(fnum(bat_sin["carga_nas_horas_com_vertimento_GWh"]))} GWh '
+                 f'nas horas com vertimento ({br(fnum(bat_sin["pct_absorvido_pelas_baterias"]), 1)}% do excedente)',
+                 'baterias/bateria_SIN.png', lateral=LER_BAT)
 
     # A. quanto e onde
     D.secao('Quanto e onde', 'Vertimento por estado e tecnologia')
@@ -590,6 +641,36 @@ def main():
             D.imagem(f'{NOME_UF.get(u, u)}: vertimento, injeção, CMO e linhas por situação da hora',
                      f'relacao_gargalo/relacao_{u}.png')
 
+    # G. baterias
+    bat_uf = ler_csv(os.path.join(res, 'baterias', 'baterias_resumo_estados.csv')) or []
+    bat_sub = ler_csv(os.path.join(res, 'baterias', 'baterias_resumo_subsistemas.csv')) or []
+    if bat_sin or bat_uf:
+        D.secao('Baterias', 'Quanto do vertimento as baterias do deck conseguem absorver')
+        if bat_sin:
+            D.numeros('Baterias no SIN', [
+                (f'{br(fnum(bat_sin["Pmax_MW"]))} MW', f'de baterias em {ano} ({br(fnum(bat_sin["Emax_MWh"]))} MWh de '
+                                                      'capacidade de armazenamento)'),
+                (f'{br(fnum(bat_sin["carga_GWh"]))} GWh', f'carregados no ano; {br(fnum(bat_sin["descarga_GWh"]))} GWh '
+                                                         'devolvidos na descarga'),
+                (f'{br(fnum(bat_sin["carga_nas_horas_com_vertimento_GWh"]))} GWh',
+                 'carregados nas horas com vertimento: energia que seria vertida'),
+                (f'{br(fnum(bat_sin["pct_absorvido_pelas_baterias"]), 1)}%',
+                 f'do excedente absorvido; sobraram {br(fnum(bat_sin["vertimento_que_sobrou_GWh"]))} GWh vertidos')],
+                fonte='baterias\\baterias_resumo_sin.csv')
+        D.texto('Como medimos o que as baterias absorvem', TEXTO_BATERIAS)
+        D.imagem('Baterias × vertimento por estado', 'baterias/baterias_reducao_estados.png', lateral=LER_BAT_RED)
+        D.imagem('Baterias × vertimento por subsistema', 'baterias/baterias_reducao_subsistemas.png',
+                 lateral=LER_BAT_RED)
+        for lst, pasta, rot in ((bat_sub, 'por_subsistema', 'subsistema'), (bat_uf, 'por_estado', 'uf')):
+            top = sorted([r for r in lst if fnum(r['carga_nas_horas_com_vertimento_GWh']) > 0],
+                         key=lambda r: -fnum(r['carga_nas_horas_com_vertimento_GWh']))[:3]
+            for r in top:
+                k = r[rot]
+                onde = f'Subsistema {k}' if rot == 'subsistema' else NOME_UF.get(k, k)
+                D.imagem(f'{onde}: baterias absorveram {br(fnum(r["carga_nas_horas_com_vertimento_GWh"]))} GWh '
+                         f'({br(fnum(r["pct_absorvido_pelas_baterias"]), 1)}% do excedente)',
+                         f'baterias/{pasta}/bateria_{k}.png', lateral=LER_BAT)
+
     # fechamento
     conc = []
     if tot_ren > 0:
@@ -599,6 +680,9 @@ def main():
                     f'{br(pct(sum(N["uf"]["renovavel"][u].sum() for u in top5), tot_ren))}%.')
         conc.append(f'• Por quê: {br(pct(ren[1], tot_ren))}% é excesso no sistema (falta de demanda) e '
                     f'{br(pct(ren[0], tot_ren))}% gargalo de transmissão.')
+    if bat_sin:
+        conc.append(f'• Baterias: absorveram {br(fnum(bat_sin["carga_nas_horas_com_vertimento_GWh"]))} GWh nas horas '
+                    f'com vertimento ({br(fnum(bat_sin["pct_absorvido_pelas_baterias"]), 1)}% do excedente do SIN).')
     if 'fds' in N:
         conc.append(f'• Quando: fim de semana {br(N["fds"][1])} GWh/dia × dia útil {br(N["fds"][0])} GWh/dia.')
     if N.get('circ') and fnum(N['circ'][0]['vertimento_gargalo_coincidente_GWh']) > 0:
@@ -629,6 +713,14 @@ def main():
         if v.sum() >= 1:
             D.imagem(f'Subsistema {k} ({N["sub_nome"].get(k, "")}): {br(v.sum())} GWh vertidos',
                      f'gargalo_subsistema/por_subsistema/subsistema_{k}.png', lateral=ler_sub)
+
+    for lst, pasta, rot in ((bat_sub, 'por_subsistema', 'subsistema'), (bat_uf, 'por_estado', 'uf')):
+        top = sorted([r for r in lst if fnum(r['carga_GWh']) > 0],
+                     key=lambda r: -fnum(r['carga_nas_horas_com_vertimento_GWh']))[3:]
+        for r in top:
+            k = r[rot]
+            onde = f'Subsistema {k}' if rot == 'subsistema' else NOME_UF.get(k, k)
+            D.imagem(f'{onde}: baterias', f'baterias/{pasta}/bateria_{k}.png', lateral=LER_BAT)
 
     arq = os.path.join(saida, f'apresentacao_vertimento_{ano}.pptx')
     try:

@@ -19,6 +19,8 @@ Gera, na pasta de saída:
   ranking_subsistemas.png, mapa_calor_vergnd_subsistemas.png, injecao_x_vertimento_subsistemas.png,
   vertimento_tecnologia_subsistemas.png   os mesmos gráficos por subsistema (precisam dos
                                <var>_subsistema_horario.csv da etapa 1)
+  SIN.png, mapa_calor_vergnd_sin.png, mapa_calor_gergnd_sin.png, vertimento_tecnologia_sin.png
+                               o SIN completo (precisa dos <var>_sin_horario.csv da etapa 1)
   vertimento_uf_usina_x_barra.png  vertimento pela UF da barra de conexão x UF
                                do nome da usina (precisa de vergnd_agente_mensal.csv
                                e usinas_renovaveis_uf.csv)
@@ -194,8 +196,10 @@ def ler_limites(caminho):
                 for r in csv.DictReader(f)}
 
 
-def figura_estado(u, dados, saida, limites=None):
-    vars_ = [v for v in ('gergnd', 'vergnd', 'businj', 'bus_inj') if v in dados and u in dados[v]['ufs']]
+def figura_estado(u, dados, saida, limites=None, titulo_fig=None, arquivo=None, variaveis=None):
+    vars_ = [v for v in (variaveis or ('gergnd', 'vergnd', 'businj', 'bus_inj')) if v in dados and u in dados[v]['ufs']]
+    if not vars_:
+        return None
     fig, axs = plt.subplots(len(vars_), 1, figsize=(11, 3.2 * len(vars_)), sharex=True, squeeze=False)
     for ax, v in zip(axs[:, 0], vars_):
         d = dados[v]
@@ -221,11 +225,11 @@ def figura_estado(u, dados, saida, limites=None):
         ax.set_ylabel(d['unidade'])
     axs[-1, 0].set_xlabel('Hora do dia')
     d0 = dados[vars_[0]]
-    fig.suptitle(f'{u} ({REGIAO_DA_UF.get(u, "")}) — {periodo(d0)}', x=0.01, ha='left',
+    fig.suptitle(f'{titulo_fig or (u + " (" + REGIAO_DA_UF.get(u, "") + ")")} — {periodo(d0)}', x=0.01, ha='left',
                  fontsize=13, fontweight='bold')
     legenda_box(fig)
     fig.tight_layout(rect=(0, 0.03, 1, 0.97))
-    nome = os.path.join(saida, f'estado_{u}.png')
+    nome = os.path.join(saida, arquivo or f'estado_{u}.png')
     fig.savefig(nome, dpi=130)
     plt.close(fig)
 
@@ -296,8 +300,10 @@ def mapa_calor(var, d, saida, G=GRUPO_UF):
     div = var.startswith('bus')
     cmap = _cmap_divergente() if div else _cmap_sequencial(info['cor'])
     ufs = _ordem(G, d['ufs'])
-    n_lin = max(int(np.ceil(len(ufs) / 4)), 1)
-    fig, axs = plt.subplots(n_lin, 4, figsize=(16, 24 * n_lin / 7), squeeze=False)
+    n_c = min(4, max(len(ufs), 1))
+    n_lin = max(int(np.ceil(len(ufs) / n_c)), 1)
+    fig, axs = plt.subplots(n_lin, n_c, figsize=(16 if n_c == 4 else 4 + 4 * n_c, max(24 * n_lin / 7, 4.6)),
+                            squeeze=False)
     axs = axs.ravel()
     for k, u in enumerate(ufs):
         ax = axs[k]
@@ -321,11 +327,12 @@ def mapa_calor(var, d, saida, G=GRUPO_UF):
     for ax in axs[len(ufs):]:
         ax.axis('off')
     extra = ' (azul = exporta, vermelho = importa)' if div else ''
-    fig.suptitle(f'{info["titulo"]}: média por mês e hora do dia, MW{extra} — {periodo(d)}',
-                 x=0.01, ha='left', fontsize=14, fontweight='bold')
-    fig.text(0.01, 0.005, 'Cada célula = média de todos os dias do mês e de todos os cenários. '
-             f'Hora 1 = 00h-01h. Cada {G["rot"]} tem sua própria escala de cor.', fontsize=8, color=TEXTO2)
-    fig.tight_layout(rect=(0, 0.01, 1, 1 - 0.45 / fig.get_figheight()))
+    sep_ = ' — ' if n_c == 4 else '\n'
+    fig.suptitle(f'{info["titulo"]}: média por mês e hora do dia, MW{extra}{sep_}{periodo(d)}',
+                 x=0.01, ha='left', fontsize=14 if n_c == 4 else 12, fontweight='bold')
+    fig.text(0.01, 0.005, 'Cada célula = média de todos os dias do mês e de todos os cenários. Hora 1 = 00h-01h.' +
+             (f' Cada {G["rot"]} tem sua própria escala de cor.' if len(ufs) > 1 else ''), fontsize=8, color=TEXTO2)
+    fig.tight_layout(rect=(0, 0.01, 1, 1 - (0.45 if n_c == 4 else 0.75) / fig.get_figheight()))
     nome = os.path.join(saida, f'mapa_calor_{var}_{G["sufixo"]}.png')
     fig.savefig(nome, dpi=130)
     plt.close(fig)
@@ -430,7 +437,7 @@ def vertimento_tecnologia(pasta, saida, G=GRUPO_UF, sub_usina=None):
     usinas, col = ler_agente(arq)
     if G['rot'] != 'estado':
         for u in usinas:
-            u['uf'] = (sub_usina or {}).get(str(next(iter(u.values()), '')).strip(), '??')
+            u['uf'] = (sub_usina if sub_usina is not None else {}).get(str(next(iter(u.values()), '')).strip(), '??')
         usinas = [u for u in usinas if u['uf'] != '??']
     fator = 1 / 1000 if col.startswith('total_MWh') else 1  # MWh -> GWh
     soma = {}
@@ -444,7 +451,7 @@ def vertimento_tecnologia(pasta, saida, G=GRUPO_UF, sub_usina=None):
     tot = {uf: sum(v.values()) for uf, v in soma.items()}
     ufs = sorted([uf for uf in tot if tot[uf] >= 1], key=lambda uf: tot[uf])
     tecs = [t for t in TEC_ORDEM if any(soma[uf].get(t, 0) > 0 for uf in ufs)]
-    fig, axs = plt.subplots(1, 2, figsize=(14, 0.34 * len(ufs) + 2))
+    fig, axs = plt.subplots(1, 2, figsize=(14, 0.34 * len(ufs) + 2 + (1.2 if len(ufs) == 1 else 0)))
     for ax, pct in zip(axs, (False, True)):
         esq = np.zeros(len(ufs))
         for t in tecs:
@@ -464,9 +471,21 @@ def vertimento_tecnologia(pasta, saida, G=GRUPO_UF, sub_usina=None):
         else:
             ax.set_xlim(0, 100)
             ax.set_title(f'Participação de cada tecnologia no vertimento do {G["rot"]} (%)', loc='left', fontsize=10)
-    axs[0].legend(loc='lower right', fontsize=8, frameon=False)
+    if len(ufs) > 1:
+        axs[0].legend(loc='lower right', fontsize=8, frameon=False)
+    else:                                    # uma barra só (SIN): legenda embaixo e % escritos nas faixas
+        axs[0].legend(loc='upper left', bbox_to_anchor=(0, -0.45), fontsize=8.5, frameon=False, ncol=len(tecs))
+        esq = 0.0
+        for t in tecs:
+            v = 100 * soma[ufs[0]].get(t, 0) / tot[ufs[0]]
+            if v >= 4:
+                axs[1].text(esq + v / 2, 0, f'{v:.0f}%', ha='center', va='center', fontsize=9, color='white',
+                            fontweight='bold')
+            esq += v
     onde = 'UF da barra de conexão' if G['rot'] == 'estado' else 'subsistema da barra de conexão'
-    fig.suptitle(f'Vertimento renovável por {G["rot"]} e tecnologia, sem a geração distribuída ({onde})',
+    tit = (f'Vertimento renovável por {G["rot"]} e tecnologia, sem a geração distribuída ({onde})' if G['rot'] != 'SIN'
+           else 'Vertimento renovável do SIN completo por tecnologia, sem a geração distribuída')
+    fig.suptitle(tit,
                  x=0.01, ha='left',
                  fontsize=13, fontweight='bold')
     fig.tight_layout(rect=(0, 0, 1, 0.95))
@@ -475,7 +494,7 @@ def vertimento_tecnologia(pasta, saida, G=GRUPO_UF, sub_usina=None):
     fig.savefig(nome, dpi=130)
     plt.close(fig)
     with open(os.path.join(saida, f'vertimento_tecnologia{suf}.csv'), 'w', encoding='utf-8-sig') as f:
-        f.write(('uf,' if G['rot'] == 'estado' else 'subsistema,') + ','.join(tecs) + ',total_GWh\n')
+        f.write({'estado': 'uf,', 'SIN': 'grupo,'}.get(G['rot'], 'subsistema,') + ','.join(tecs) + ',total_GWh\n')
         for uf in reversed(ufs):
             f.write(uf + ',' + ','.join(f'{soma[uf].get(t, 0):.1f}' for t in tecs) + f',{tot[uf]:.1f}\n')
     return nome
@@ -648,6 +667,33 @@ def main():
     sub_usina = mapa_usina_subsistema(a.tabelas, caso)
     r = vertimento_tecnologia(a.pasta, saida, G, sub_usina) if sub_usina else None
     print('Vertimento por tecnologia e subsistema:', r or 'não gerado (faltam vergnd_agente_mensal.csv ou as tabelas)')
+
+    # --- SIN completo: hora a hora (geração e vertimento), mapa de calor e tecnologia, a partir dos
+    # <var>_sin_horario.csv da etapa 1
+    G_SIN = dict(rot='SIN', plural='SIN', sufixo='sin', ordem=['SIN'], nome=lambda u: 'SIN completo')
+    dados_sin = {}
+    for v in ('vergnd', 'gergnd'):
+        arq = os.path.join(a.pasta, f'{v}_sin_horario.csv')
+        if os.path.exists(arq):
+            d = ler_horario(arq)
+            if a.estagios:
+                m = (d['estagio'] >= a.estagios[0]) & (d['estagio'] <= a.estagios[1])
+                d = {k: (x[m] if isinstance(x, np.ndarray) else x) for k, x in d.items()}
+            dados_sin[v] = d
+    if not dados_sin:
+        print('Gráficos do SIN completo: não gerados (falta vergnd_sin_horario.csv; refaça a etapa 1)')
+    else:
+        figura_estado('SIN', dados_sin, saida, titulo_fig='SIN completo', arquivo='SIN.png',
+                      variaveis=('gergnd', 'vergnd'))
+        print('SIN completo, hora a hora:', os.path.join(saida, 'SIN.png'))
+        for v, d in dados_sin.items():
+            print('Mapa de calor do SIN:', mapa_calor(v, d, saida, G_SIN))
+
+    class _TodasNoSIN(dict):
+        def get(self, k, padrao=None):
+            return 'SIN'
+    r = vertimento_tecnologia(a.pasta, saida, G_SIN, _TodasNoSIN())
+    print('Vertimento por tecnologia no SIN:', r or 'não gerado (falta vergnd_agente_mensal.csv)')
     print('Fim. Gráficos em', saida)
 
 

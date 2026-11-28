@@ -6,7 +6,8 @@ Para cada estado, hora e cenário do ano:
   térmica gerada    (gerter, por usina -> estado pela barra)
   carga             (demxba, por barra -> estado; igual em todos os cenários)
   injeção líquida   (businj_uf_horario.csv, da etapa 1)
-  outros            = injeção - (renovável + hidro + térmica - carga): baterias, déficit e
+  baterias          carga e descarga (gerbat, batstg/batstgi; barra pelo cbattery??.dat), se a rodada tiver
+  outros            = injeção - (renovável + hidro + térmica + baterias - carga): déficit e
                       arredondamentos (deve ser pequeno)
   vertimento        por gargalo e por excesso no sistema (gargalo_cmo, etapa 6)
 
@@ -23,7 +24,8 @@ hydrounit??.dat e thermunit??.dat do deck; e, em <caso>\\resultados_uf, os resul
 etapas 1 (gergnd/businj_uf_horario.csv) e 6 (gargalo_cmo).
 Por subsistema (barras do subsistema), usa também gergnd/businj_subsistema_horario.csv (etapa 1)
 e o vertimento entre/dentro/excesso do gargalo_subsistema (etapa 9).
-Saída: <caso>\\resultados_uf\\balanco_uf (estados) e <caso>\\resultados_uf\\balanco_subsistema
+SIN completo: gergnd/businj_sin_horario.csv (etapa 1) e o vertimento por gargalo/excesso somado dos estados.
+Saída: <caso>\\resultados_uf\\balanco_uf (estados), ...\\balanco_subsistema e ...\\balanco_sin
 """
 import argparse
 import collections
@@ -39,11 +41,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano, ids_subsistemas                             # noqa: E402
 from gargalo_cmo import abrir, bloco, ler_tab                                     # noqa: E402
 from gargalo_linhas import ler_horario_sddp, serie_ano, _caixas                   # noqa: E402
+from baterias import Baterias                                                     # noqa: E402
 from graficos_uf import ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa: E402
 
-COR = {'ren': '#1baf7a', 'hid': '#2a78d6', 'ter': '#eda100', 'out': '#8a8984',
+COR = {'ren': '#1baf7a', 'hid': '#2a78d6', 'ter': '#eda100', 'out': '#8a8984', 'batd': '#13777a', 'batc': '#d63c8f',
+       'bat': '#13777a',
        'garg': '#e34948', 'exc': '#c3c2b7', 'carga': TEXTO, 'inj': '#6250d6'}
 ROT = {'ren': 'renovável gerada', 'hid': 'hidrelétrica', 'ter': 'termelétrica', 'out': 'outros (baterias, déficit)',
+       'batd': 'descarga das baterias', 'batc': 'carga das baterias', 'bat': 'baterias (descarga − carga)',
        'garg': 'vertimento por gargalo', 'exc': 'vertimento por excesso', 'carga': 'carga do estado',
        'inj': 'injeção líquida'}
 SIT = [('garg', 'horas com vertimento por GARGALO'), ('exc', 'horas só com vertimento por EXCESSO (falta de demanda)'),
@@ -140,7 +145,17 @@ def main():
                             '#eb6834', 'vertimento por gargalo dentro do subsistema'),
                            ('exc', os.path.join('gargalo_subsistema', 'vertimento_excesso_subsistema_horario.csv'),
                             '#c3c2b7', 'vertimento por excesso')],
-                   csv='balanco_situacao_subsistema.csv')]
+                   csv='balanco_situacao_subsistema.csv'),
+              dict(chave='sin', itens=['SIN'], cod={int(b['codigo']): 'SIN' for b in barras},
+                   nome={b['nome']: 'SIN' for b in barras}, artigo='do SIN', rot='SIN',
+                   titulo=lambda u: 'SIN completo', saida=os.path.join(res, 'balanco_sin'),
+                   ren='gergnd_sin_horario.csv', inj=('businj_sin_horario.csv', 'bus_inj_sin_horario.csv'),
+                   soma_causas=True,
+                   causas=[('garg', os.path.join('gargalo_cmo', 'vertimento_gargalo_uf_horario.csv'),
+                            '#e34948', 'vertimento por gargalo'),
+                           ('exc', os.path.join('gargalo_cmo', 'vertimento_excesso_uf_horario.csv'),
+                            '#c3c2b7', 'vertimento por excesso')],
+                   csv='balanco_situacao_sin.csv')]
     nome_sub = {v: k for k, v in nome_sigla.items()}
 
     def indicadora(h, tipo, G):
@@ -160,6 +175,13 @@ def main():
                   f'{", ".join(sem[:10])}{" ..." if len(sem) > 10 else ""}')
         return M
 
+    # baterias (gerbat, batstg, batstgi e cbattery/mbattery do deck), se a rodada tiver
+    B = Baterias(a.caso, a.tabelas, a.ano)
+    if B.ok and (B.g['horas'] != hid['horas'] or B.estagios != estagios):
+        print('  AVISO: gerbat com horas diferentes do gerhid; baterias ficam fora do balanço')
+        B.ok = False
+    if B.ok:
+        print('  baterias: ' + B.metodo)
     ativos = []
     for G in grupos:
         G['dados'] = {'ren': csv_h(G['ren'], G['chave'] == 'uf'),
@@ -168,6 +190,9 @@ def main():
             sys.exit(f'ERRO: não achei {G["inj"][0]} em {res}. Rode antes a etapa 1.')
         for k, arq, _, _ in G['causas']:
             G['dados'][k] = csv_h(arq, G['chave'] == 'uf')
+            if G.get('soma_causas') and G['dados'][k] is not None:      # SIN: soma de todos os estados
+                d_, _ = G['dados'][k]
+                G['dados'][k] = ({ec: M.sum(axis=1, keepdims=True) for ec, M in d_.items()}, ['SIN'])
         falta = [k for k, v in G['dados'].items() if v is None]
         if falta:
             print(f'  AVISO: balanço por {G["rot"]} não gerado: faltam ' +
@@ -182,6 +207,10 @@ def main():
                 Md[i, G['itens'].index(G['nome'][n])] = 1
         G['M']['carga'] = Md
         G['agg'] = {k: {} for k in ('hid', 'ter', 'carga')}
+        if B.ok:
+            G['M']['bat'] = B.indicadora({'uf': B.uf, 'subsistema': B.sub}.get(G['chave'], ['SIN'] * B.n), G['itens'])
+            G['agg']['batc'], G['agg']['batd'] = {}, {}
+        G['com_bat'] = B.ok
         os.makedirs(G['saida'], exist_ok=True)
         ativos.append(G)
 
@@ -195,6 +224,11 @@ def main():
                 G['agg']['hid'][(e, c)] = Hh @ G['M']['hid']
                 G['agg']['ter'][(e, c)] = Tt @ G['M']['ter']
                 G['agg']['carga'][(e, c)] = D @ G['M']['carga']
+            if B.ok:
+                Cb, Db, _ = B.hora(e, c)
+                for G in ativos:
+                    G['agg']['batc'][(e, c)] = Cb @ G['M']['bat']
+                    G['agg']['batd'][(e, c)] = Db @ G['M']['bat']
         print(f'  {MESES[mes_ano(hid, e)[0] - 1]}/{a.ano} ok - {time.time() - t0:.0f} s')
 
     for G in ativos:
@@ -219,7 +253,8 @@ def balanco_grupo(G, estagios, n_cen, ano):
 
     resumo = []
     for uf in itens:
-        chaves = ('ren', 'hid', 'ter', 'carga', 'inj') + tuple(causas)
+        bats = ('batd', 'batc') if G.get('com_bat') else ()
+        chaves = ('ren', 'hid', 'ter', 'carga', 'inj') + bats + tuple(causas)
         S = {k: serie(k, uf) for k in chaves}
         if S['hid'] is None or S['ren'] is None or S['inj'] is None:
             continue
@@ -228,7 +263,10 @@ def balanco_grupo(G, estagios, n_cen, ano):
         S = {k: np.nan_to_num(v[:n]) for k, v in S.items()}
         _, hd, est = serie_ano(agg['hid'], estagios, n_cen, itens.index(uf))
         hd, est = hd[:n], est[:n]
-        S['out'] = S['inj'] - (S['ren'] + S['hid'] + S['ter'] - S['carga'])
+        if not bats:
+            S['batd'] = S['batc'] = np.zeros(n)
+        S['bat'] = S['batd'] - S['batc']
+        S['out'] = S['inj'] - (S['ren'] + S['hid'] + S['ter'] + S['bat'] - S['carga'])
         S['gargtot'] = sum(S[c] for c in garg_c)
         sit = {'garg': S['gargtot'] > 1}
         sit['exc'] = ~sit['garg'] & (S['exc'] > 1)
@@ -237,7 +275,7 @@ def balanco_grupo(G, estagios, n_cen, ano):
             m = sit[s_]
             nh = m.sum()
             linha = {G['chave']: uf, 'situacao': s_, 'pct_horas': round(100 * nh / n, 2)}
-            for k in ('ren', 'hid', 'ter', 'out', 'carga', 'inj') + tuple(causas) + ('gargtot',):
+            for k in ('ren', 'hid', 'ter') + bats + ('out', 'carga', 'inj') + tuple(causas) + ('gargtot',):
                 linha[f'{k}_MW_medio'] = round(float(S[k][m].mean()), 1) if nh else ''
                 linha[f'{k}_GWh_ano'] = round(float(S[k][m].sum()) / n_cen / 1000, 2)
             resumo.append(linha)
@@ -254,7 +292,7 @@ def balanco_grupo(G, estagios, n_cen, ano):
             # horas sem nenhum caso ficam em branco (NaN), em vez de aparecer como zero
             media = lambda v: np.array([v[m & (hd == h)].mean() if (m & (hd == h)).any() else np.nan for h in range(24)])
             topo_ger = None
-            for k in ('hid', 'ter', 'ren') + tuple(causas):
+            for k in ('hid', 'ter') + bats[:1] + ('ren',) + tuple(causas):
                 if k == causas[0]:
                     topo_ger = base.copy()                          # topo da geração (sem o vertimento)
                 y = media(S[k])
@@ -262,6 +300,11 @@ def balanco_grupo(G, estagios, n_cen, ano):
                        label=rot_c[k] if legenda else None, hatch='//' if k in causas else None)
                 base += np.nan_to_num(y)
             carga = media(S['carga'])
+            if bats:                       # a carga das baterias é consumo: fica acima da carga do grupo
+                cb = np.nan_to_num(media(S['batc']))
+                ax.bar(horas, cb, bottom=np.nan_to_num(carga), width=larg * 0.45, color=COR['batc'],
+                       label=ROT['batc'] + ' (acima da carga)' if legenda else None)
+                carga = carga + cb
             ok = np.isfinite(carga)
             # faixa entre a carga e o topo da geração: o que sai (ou o que entra, se faltar geração)
             exp_ = np.where(ok, np.maximum(topo_ger - np.nan_to_num(carga), 0), 0)
@@ -271,7 +314,7 @@ def balanco_grupo(G, estagios, n_cen, ano):
                 if tem.any():
                     ax.bar(horas[tem], alt[tem], bottom=base_[tem], width=larg + 0.06, color='none',
                            edgecolor=COR['inj'], linewidth=1.8, linestyle=estilo)
-            ax.plot(horas, carga, color=COR['carga'], linewidth=2, marker='o', markersize=3,
+            ax.plot(horas, media(S['carga']), color=COR['carga'], linewidth=2, marker='o', markersize=3,
                     label=f'carga {artigo} (abaixo dela: consumido no {G["rot"]})' if legenda else None)
             ax.axhline(0, color=TEXTO2, linewidth=0.8)
             ax.set_xticks(horas, [str(h) if h % 2 else '' for h in horas])
@@ -305,8 +348,8 @@ def balanco_grupo(G, estagios, n_cen, ano):
                          loc='left', fontsize=8.5)
             if j == 0:
                 ax.set_ylabel('MW médio')
-        for j, (k, rot) in enumerate((('ter', 'Termelétrica gerada'), ('hid', 'Hidrelétrica gerada'),
-                                      ('out', 'Outros: baterias, déficit e diferenças'))):
+        terceiro = ('bat', 'Baterias: descarga (+) e carga (−)') if bats else ('out', 'Outros: baterias, déficit e diferenças')
+        for j, (k, rot) in enumerate((('ter', 'Termelétrica gerada'), ('hid', 'Hidrelétrica gerada'), terceiro)):
             ax = fig.add_subplot(gs[2, j])
             for s_, cor_, off in (('garg', COR['garg'], -0.27), ('exc', '#8a8984', 0.0), ('sem', '#2a78d6', 0.27)):
                 grupos_ = [S[k][sit[s_] & (hd == h)] for h in range(24)]
@@ -329,8 +372,10 @@ def balanco_grupo(G, estagios, n_cen, ano):
         res_ = S['out']
         fig.suptitle(f'{G["titulo"](uf)} — balanço {artigo} nas horas de vertimento, {ano}',
                      x=0.01, ha='left', fontsize=13, fontweight='bold')
+        o_txt = ('renovável + hidro + térmica + baterias − carga): déficit e diferenças' if bats else
+                 'renovável + hidro + térmica − carga): baterias, déficit e diferenças')
         fig.text(0.01, 0.006, f'Médias e caixas com todas as horas do ano e os {n_cen} cenários. "Outros" = injeção − '
-                 f'(renovável + hidro + térmica − carga): baterias, déficit e diferenças (média {res_.mean():.0f} MW, '
+                 f'({o_txt} (média {res_.mean():.0f} MW, '
                  f'95% entre {np.percentile(res_, 2.5):.0f} e {np.percentile(res_, 97.5):.0f} MW).\nVertimento sem a geração '
                  f'distribuída (MMGD/OMGD). Hora "com gargalo" = mais de 1 MW de vertimento por gargalo somado {artigo}: '
                  'quando é pouco, o hachurado quase não aparece (ver o MW médio no título de cada painel).',
@@ -359,17 +404,23 @@ def balanco_grupo(G, estagios, n_cen, ano):
             ver = np.array([por[u][s_]['gargtot_GWh_ano' if s_ == 'garg' else 'exc_GWh_ano'] for u in lista])
             te = np.array([por[u][s_]['ter_GWh_ano'] for u in lista])
             hi = np.array([por[u][s_]['hid_GWh_ano'] for u in lista])
-            ax.barh(y + 0.27, ver, height=0.26, color=COR['garg'] if s_ == 'garg' else COR['exc'], edgecolor='#8a8984',
+            com_b = 'batc_GWh_ano' in por[lista[0]][s_]
+            pos, h_ = ((0.3, 0.1, -0.1, -0.3), 0.19) if com_b else ((0.27, 0.0, -0.27), 0.26)
+            ax.barh(y + pos[0], ver, height=h_, color=COR['garg'] if s_ == 'garg' else COR['exc'], edgecolor='#8a8984',
                     label='vertimento por gargalo' if s_ == 'garg' else 'vertimento por excesso')
-            ax.barh(y, te, height=0.26, color=COR['ter'], label='termelétrica gerada nessas horas')
-            ax.barh(y - 0.27, hi, height=0.26, color=COR['hid'], label='hidrelétrica gerada nessas horas')
+            ax.barh(y + pos[1], te, height=h_, color=COR['ter'], label='termelétrica gerada nessas horas')
+            ax.barh(y + pos[2], hi, height=h_, color=COR['hid'], label='hidrelétrica gerada nessas horas')
+            if com_b:
+                ax.barh(y + pos[3], [por[u][s_]['batc_GWh_ano'] for u in lista], height=h_, color=COR['batc'],
+                        label='carga das baterias nessas horas')
             ax.set_yticks(y, lista)
             ax.set_xlabel('GWh no ano (média dos cenários)')
             ax.set_title(rot, loc='left', fontsize=10)
             ax.grid(axis='x', color=GRADE, linewidth=0.6)
             ax.set_axisbelow(True)
             ax.legend(loc='lower right', fontsize=8, frameon=False)
-        fig.suptitle(f'Vertimento × geração hidrelétrica e termelétrica {artigo} nas mesmas horas, {ano}',
+        fig.suptitle('Vertimento × geração hidrelétrica e termelétrica' +
+                     (' e carga das baterias' if G.get('com_bat') else '') + f' {artigo} nas mesmas horas, {ano}',
                      x=0.01, ha='left', fontsize=13, fontweight='bold')
         fig.tight_layout(rect=(0, 0, 1, 0.94))
         fig.savefig(os.path.join(saida, 'balanco_resumo.png'), dpi=130)

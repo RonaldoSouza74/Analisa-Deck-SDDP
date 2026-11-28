@@ -1,13 +1,14 @@
 """Apresentação detalhada (.pptx): balanço, situação de cada hora e circuitos no limite, para o
 Brasil, cada subsistema e cada estado, com explicações em cada slide.
 
-Usa só os gráficos:
+Usa só os gráficos (SIN completo: balanco_sin, graficos\\*_sin.png/SIN.png e baterias\\bateria_SIN.png):
   graficos\\ranking_*.png, vertimento_tecnologia*.png, mapa_calor_vergnd_*.png, injecao_x_vertimento*.png
   (por estado e por subsistema)
   balanco_uf\\balanco_<UF>.png, balanco_subsistema\\balanco_<ID>.png (+ balanco_resumo.png)
   relacao_gargalo\\ocorrencias_estados.png, gargalo_subsistema\\ocorrencias_subsistemas.png
   gargalo_linhas\\circuitos_horas_no_limite*.png, circuitos_sobrecarga_nao_monitorados*.png,
   circuitos_vertimento*.png (Brasil) e os mesmos em circuitos_por_estado\\ e circuitos_por_subsistema\\
+  baterias\\baterias_reducao_*.png e baterias\\por_subsistema|por_estado\\bateria_<ID>.png
 Cada slide traz à direita um quadro "Como ler" e, nas anotações do apresentador, a explicação
 completa. Os estados e subsistemas aparecem na ordem do vertimento (do maior para o menor).
 
@@ -24,18 +25,19 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from apresentacao import Deck, numeros, br, NOME_UF                                # noqa: E402
+from apresentacao import Deck, numeros, br, NOME_UF, LER_BAT, LER_BAT_RED, TEXTO_BATERIAS   # noqa: E402
 from graficos_uf import ORDEM_UF                                                  # noqa: E402
 
 # --- textos de explicação de cada tipo de gráfico ------------------------------------
 LER = {
     'balanco': ['Como ler',
                 '• Barras empilhadas: o que gerou em cada hora do dia (média do ano): hidrelétrica, '
-                'termelétrica e renovável.',
+                'termelétrica, descarga das baterias e renovável.',
+                '• Rosa acima da linha preta: carga das baterias (consumo).',
                 '• Linha preta: carga. Abaixo dela, o que foi consumido no próprio local.',
                 '• Contorno roxo: o que foi exportado (tracejado = importado).',
                 '• Hachurado no topo: o que foi vertido (vermelho = gargalo, cinza = excesso).',
-                '• Meio: o mesmo separado pela situação da hora. Embaixo: térmica, hidro e "outros" em caixas.'],
+                '• Meio: o mesmo separado pela situação da hora. Embaixo: térmica, hidro e baterias em caixas.'],
     'balanco_sub': ['Como ler',
                     '• Igual ao balanço do estado, somando todas as barras do subsistema.',
                     '• Hachurado: vermelho = gargalo entre subsistemas (subsistema inteiro abaixo do SIN); laranja = '
@@ -87,7 +89,8 @@ LER.update({
 })
 NOTAS = {
     'balanco': 'Balanço hora a hora: renovável gerada (gergnd) + hidrelétrica (gerhid) + termelétrica (gerter) − carga '
-               '(demxba) = injeção líquida (businj). "Outros" é a diferença (baterias, déficit, arredondamentos). '
+               '(demxba) + descarga − carga das baterias (gerbat) = injeção líquida (businj). "Outros" é a diferença (déficit, '
+               'arredondamentos). '
                'O vertimento (vergnd sem geração distribuída e envetu) aparece hachurado no topo, separado em gargalo '
                '(CMO da barra da usina mais de 1 $/MWh abaixo do SIN) e excesso no sistema. A segunda linha repete o '
                'balanço só nas horas com gargalo, só com excesso e sem vertimento.',
@@ -148,10 +151,23 @@ def main():
         '• Balanço: geração por fonte, carga, exportação e vertimento, hora a hora (média do ano).',
         '• Situação de cada hora do dia: com gargalo, só com excesso ou sem vertimento.',
         '• Circuitos: monitorados no limite, com mais vertimento coincidente, e não monitorados acima de 100%.',
-        '• Ordem: Brasil → subsistemas → estados (do maior para o menor vertimento).',
+        '• Baterias: carga, descarga e quanto do vertimento absorveram, no SIN, em cada subsistema e estado.',
+        '• Ordem: SIN completo → Brasil → subsistemas → estados (do maior para o menor vertimento).',
         '• Gargalo (estado) = CMO da barra da usina mais de 1 $/MWh abaixo do CMO do SIN (mediana das barras).',
         '• Gargalo entre subsistemas = CMO do subsistema (mediana das suas barras) abaixo do SIN.',
         '• Vertimento sem a geração distribuída (MMGD/OMGD). Só dados de entrada e saída do SDDP.'])
+
+    # --- SIN completo ----------------------------------------------------------------------
+    D.secao('SIN completo', 'Tudo somado: balanço, vertimento e baterias')
+    D.imagem('SIN completo: balanço nas horas de vertimento', 'balanco_sin/balanco_SIN.png', lateral=LER['balanco'],
+             notas=NOTAS['balanco'], partes=2)
+    D.imagem('SIN completo: geração e vertimento renovável por hora do dia', 'graficos/SIN.png',
+             notas='Soma de todas as usinas renováveis do SIN (vertimento sem a geração distribuída).')
+    D.imagem('SIN completo: vertimento por mês e hora do dia', 'graficos/mapa_calor_vergnd_sin.png', lateral=LER['mapa'])
+    D.imagem('SIN completo: vertimento por tecnologia', 'graficos/vertimento_tecnologia_sin.png',
+             lateral=LER['tecnologia'])
+    D.texto('Baterias: como medimos o que elas absorvem', TEXTO_BATERIAS)
+    D.imagem('SIN completo: baterias', 'baterias/bateria_SIN.png', lateral=LER_BAT)
 
     # --- Brasil -------------------------------------------------------------------------
     D.secao('Brasil', 'Visão geral de todos os estados e subsistemas')
@@ -175,6 +191,8 @@ def main():
             D.imagem(rot.format(grupo), f'{gr}/{base}{suf}.png', lateral=LER[chave],
                      notas='Gráfico da etapa 3, a partir dos arquivos horários por ' + grupo + ' da etapa 1 (vertimento '
                            'sem a geração distribuída).')
+    for grupo, suf in (('estado', 'estados'), ('subsistema', 'subsistemas')):
+        D.imagem(f'Baterias × vertimento por {grupo}', f'baterias/baterias_reducao_{suf}.png', lateral=LER_BAT_RED)
     circuitos(gl, '', 'Brasil')
 
     # --- subsistemas ----------------------------------------------------------------------
@@ -193,6 +211,8 @@ def main():
         tit = f'{onde}: balanço nas horas de vertimento' + (f' — {br(v.sum())} GWh vertidos' if v is not None else '')
         D.imagem(tit, os.path.join(pasta_bs, f'balanco_{k}.png'), lateral=LER['balanco_sub'], notas=NOTAS['balanco'],
                  fonte=f'balanco_subsistema\\balanco_{k}.png', partes=2)
+        D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_subsistema', f'bateria_{k}.png'),
+                 lateral=LER_BAT, fonte=f'baterias\\por_subsistema\\bateria_{k}.png')
         circuitos(pasta_cs, f'{k}_', onde)
 
     # --- estados -----------------------------------------------------------------------------
@@ -208,6 +228,8 @@ def main():
              if v is not None and v.sum() > 0 else '')
         D.imagem(tit, os.path.join(pasta_bu, f'balanco_{u}.png'), lateral=LER['balanco'], notas=NOTAS['balanco'],
                  fonte=f'balanco_uf\\balanco_{u}.png', partes=2)
+        D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_estado', f'bateria_{u}.png'),
+                 lateral=LER_BAT, fonte=f'baterias\\por_estado\\bateria_{u}.png')
         circuitos(pasta_cu, f'{u}_', onde)
 
     arq = os.path.join(saida, f'apresentacao_detalhada_{a.ano}.pptx')
