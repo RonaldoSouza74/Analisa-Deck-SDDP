@@ -1,7 +1,7 @@
 # Resumo do projeto: vertimento (curtailment) renovável por estado a partir do SDDP
 
 Documento para dar continuidade ao trabalho em um novo projeto do Claude, sem perder contexto.
-Atualizado em 15/11/2026.
+Atualizado em 28/11/2026 (etapa 12 — somas de circuitos — e deck novo PDE 2036, seção 5.1).
 
 ---
 
@@ -111,6 +111,31 @@ Atualizado em 15/11/2026.
 - **Capacidade de divisa por estado** (soma dos limites dos circuitos que cruzam a divisa — limite
   teórico, muito acima da capacidade real de transferência): ex. MG ~140 GW, SP ~116/128 GW, BA ~94 GW,
   AC 1,6 GW. Em `resultados/estudo_perdas_2025/limites_rede_2030/`.
+- **Somas de circuitos na rodada 2030 (lido dos .bin reais `sumcir`, `cmgsuc`, `lscsup`):** os limites do
+  deck (`sumcircub/lb_b004m.dat` por data e patamar + `hrbmap04.dat`) batem com o `lscsup` do SDDP em todas
+  as somas, meses e patamares; `lscsup` = 1e20 → sem limite; `cmgsuc` negativo no limite superior e
+  positivo no inferior. O `lscsup.hdr` guarda nomes com 12 caracteres ("FNS+Bip GAra"). **Em 0,4–2,7% das
+  horas o fluxo da soma passa do limite com `cmgsuc` = 0** (ex.: NE→SE 2,7%, RSUL CA 1,7%, NNSE→SE 0,9%) —
+  o SDDP não impôs a restrição nessas horas; causa não identificada (no sddp.out: MTHR=1 "restrição de
+  circuitos com fluxo próximo à capacidade", NOUT=1 sorteio de falhas na rede, CCNT=1 contingências).
+
+### 5.1 Deck novo PDE 2036, ano 2030 (`C:\Estudo Curtailment\PDE 2036\PDE_2036_Ano_2030\PDE_2036_Ano_2030`)
+- Rodada: 13 estágios (dez/2029–dez/2030), **100 cenários**; pasta de rodada no cluster
+  `/san/cluster/publico/integracao-gt/PDE_2036_curtailment_rede_2030`.
+- Rede: 13.326 barras CA (era 13.188), 72 barras CC (era 64; 8 sem UF identificada pelo barras_uf.py),
+  10.867 linhas (2.434 monitoradas; eram 10.836/2.540), 7.518 trafos (3.014 monitorados; eram 7.365/3.165).
+  `mcirc`/`mtrans`: alterações de 1/1/2031 a 1/1/2040 → rede constante em 2030. Mesmas colunas dos .dat.
+- 16 somas de circuitos (eram 24): saíram as somas só de elos CC (Itaipu1/2, Madeira1/2, GAranha, B2B,
+  X_Estreito, X_TRio) e NE→N; entrou **NE→IMP**. 213 elementos (210 linhas, 3 trafos de Ivaiporã na RSUL CA).
+  Limites 2030 pelo deck (LS por patamar): NNSE→SE 22,5/19→20–22 GW ao longo do ano; EXPNE 18,2→20 GW (jul);
+  NE→SE 13,5→14 GW (jul); FNS+Bip GAranha 4,6→9,6 GW e LI −5→−9,1 GW (jul); XI→SE 8→5–7 GW; AC/RO↔SE 6,75
+  GW; MAD→SE 430 MW (700 em set). Em `resultados_uf\somas_circuitos\limites_somas_2030.csv` (etapa 12).
+- Pós-processamento próprio do deck: `sddp.lua` → `psrio_processamento_epe.lua` (Dashboard G+T EPE×PSR,
+  outro projeto): CSVs por dia típico (week/weekend, `map_td.csv`), curvas de permanência
+  (`duration_circuit_sum-01..16.csv`, uma por soma de circuitos, na ordem do csumcirc). O .lua usa códigos de
+  elo CC do caso antigo (DC_18205–DC_18220); neste deck os elos são DC_18387–DC_18402 e DC_ANG_1/2 — por isso
+  não há `dclink*.csv` na pasta. `psrnetwork-report*.dat` = configuração do relatório de rede (contingências
+  ligadas, listas vazias, sem exportar matrizes B/Beta).
 
 ## 6. Resultados já obtidos com dados reais (2030, estágios 2–13, média dos 10 cenários)
 
@@ -149,20 +174,24 @@ Atualizado em 15/11/2026.
 | 9 | `rodar_gargalo_subsistema.bat` | `gargalo_subsistema.py` | **Gargalo entre subsistemas:** CMO do subsistema (mediana das barras CA do subsistema, 14 do sistem.dat) × SIN; vertimento (vergnd sem GD, envetu) em gargalo entre subsistemas / dentro do subsistema (barra < subsistema) / excesso. Intercâmbio = fluxo nos 425 circuitos de fronteira da saída `interc` (com rede DC o SDDP não usa os limites do interc.dat), somado por par e comparado com Rating/Rn e conversores CC. Gera resumo, mensal, `subsistema_<ID>.png`, `intercambios_subsistemas.png/.csv` e CSVs; `ocorrencias_subsistemas.png/.csv` (situação de cada hora do dia por subsistema) |
 | 10 | `rodar_balanco.bat` | `balanco_uf.py` | Balanço por UF: renovável + hidro (gerhid) + térmica (gerter) − carga (demxba) = injeção; consumido no estado / exportado (contorno roxo) / vertido (hachurado), separado por situação da hora; também **por subsistema** (`balanco_subsistema\balanco_<ID>.png`, hachurado entre/dentro/excesso; usa `<var>_subsistema_horario.csv` da etapa 1 e a etapa 9) e do **SIN completo** (`balanco_sin\balanco_SIN.png`, gargalo/excesso = soma dos estados). **Baterias** (gerbat, batstg/batstgi, barra pelo cbattery??.dat) entram como fonte (descarga, empilhada) e consumo (carga, acima da linha da carga); painel de baixo à direita = baterias; "outros" = déficit e diferenças |
 | 11 | `rodar_baterias.bat` | `baterias.py` | **Baterias** por estado, subsistema e SIN: carga e descarga (gerbat com sinal; se só positivo, carga = (batstg − batstgi + descarga/ef_d)/ef_c), capacidade do mês (cbattery + mbattery, Existing=1 conta zero), armazenado. **Absorvido = carga nas horas com vertimento (> 1 MW) no mesmo grupo**; % absorvido = absorvido ÷ (vertimento que sobrou + absorvido), repartido por causa (gargalo/excesso; entre/dentro/excesso); situação das baterias nessas horas (cheias ≥ 98% Emax, potência máxima ≥ 98% Pmax, abaixo, paradas, descarregando). Saídas em `baterias\`: cadastro, resumo e mensal por estados/subsistemas/sin, horários (formato SDDP), `baterias_reducao_*.png`, `bateria_SIN.png`, `por_estado\`, `por_subsistema\` |
+| 12 | `rodar_somas_circuitos.bat` | `somas_circuitos.py` | **Somas de circuitos** (restrições de intercâmbio do deck: csumcirc + sumcircelements com coeficientes ±1 + limites por data e patamar em sumcircub/lb_b004m + hrbmap04): composição com sentido origem→destino e lados (estados/subsistemas; se as duas pontas estão no mesmo estado, usa as pontas), limites por mês × patamar (deck e lscsup/lscinf), fluxo (sumcir), no limite = cmgsuc ≠ 0 (sem cmgsuc: ≥ 99%), **acima do limite com cmgsuc = 0 contado à parte**, permanência do fluxo e do carregamento (0–100% de 0,5 em 0,5%), vertimento por gargalo do lado preso (etapa 6) nas horas no limite. Sem sumcir.bin sai só composição e limites. `--circuitos` confere Σcoef×fluxo (acline/transformer_flow) = sumcir. Saídas em `somas_circuitos\`: `composicao_somas.csv`, `limites_somas_<ano>.csv`, `resumo_somas.csv`, `perfil_horario_somas.csv`, `permanencia_somas.csv`, `por_soma\soma_<cód>_<nome>.png`, `resumo_somas.png`, `permanencia_somas.png` |
 | — | `rodar_apresentacao.bat` | `apresentacao.py` | Monta `resultados_uf\apresentacao\apresentacao_vertimento_<ano>.pptx` (python-pptx) com os PNGs das etapas e títulos calculados dos CSVs; seções **SIN completo** (após o método) e **Baterias** (antes das conclusões, com cartões, explicação do método e gráficos); gera `mapa_vertimento_uf.png` (mapa do Brasil por UF, contorno IBGE em `mapa_uf.json`) e `tecnologia_uf.png` (ano, sem GD); divide figuras altas em 2–3 slides |
 | — | `rodar_apresentacao_detalhada.bat` | `apresentacao_detalhada.py` | PowerPoint só com balanço, situação das horas, circuitos e baterias: SIN completo → Brasil → subsistemas → estados, com quadro "Como ler" e notas |
 | — | `rodar_exemplo_cmo.bat` | `exemplo_cmo.py` | Exemplo com dados reais: para um subsistema, hora do dia e fonte, lista todos os momentos com vertimento (MW, CMO da barra, do subsistema e do SIN, classificação) e faz Σ(CMO×MW)÷ΣMW e ΣMW÷vezes da hora, reproduzindo os pontos do `subsistema_<ID>.png` |
-| — | `rodar_tudo.bat` | `com_log.py` | Roda as 11 etapas (9 = subsistemas antes de 10 = balanço; 11 = baterias, pulada se não houver gerbat.hdr; pode pular a etapa 1 com S, se os resultados dela existirem) e grava o log |
+| — | `rodar_tudo.bat` | `com_log.py` | Roda as 12 etapas (9 = subsistemas antes de 10 = balanço; 11 = baterias, pulada se não houver gerbat.hdr; 12 = somas de circuitos; pode pular a etapa 1 com S, se os resultados dela existirem) e grava o log |
+| — | `rodar_tabelas_uf.bat` | `barras_uf.py` | Refaz as tabelas de UF para outro deck (guarda as anteriores em `tabelas_anteriores`) |
 | — | (sem .bat) | `barras_uf.py` | Refaz as tabelas de UF a partir do deck |
 
 **Tabelas do pacote:** `barras_uf.csv`, `usinas_renovaveis_uf.csv`, `conexoes_usinas_uf.csv`, `limites_uf.csv`.
 
 **Arquivos necessários na pasta do caso:**
 - `.hdr` + `.bin` obrigatórios: gergnd, vergnd, businj (ou bus_inj), cmgbus, acline_flow, transformer_flow,
-  gerhid, gerter, demxba. Opcionais: envetu, cmgsuc, cmglnk, bus_losses; **baterias: gerbat, batstg, batstgi**. (~25 GB no total.)
+  gerhid, gerter, demxba. Opcionais: envetu, cmgsuc, cmglnk, bus_losses; **baterias: gerbat, batstg, batstgi**;
+  **etapa 12: sumcir (+ cmgsuc, lscsup, lscinf)**. (~25 GB no total com 10 cenários; ~10× com 100 cenários.)
 - `.dat` do deck: hrload??, dcirc, mcirc, circstatus_b004m, dtrans, mtrans, transtatus_b004m, ddcline,
   mdcline, dclinestatus_b004m, dcnvlcc, mcnvlcc, csumcirc, sumcircub_b004m, chidro??, hydrounit??,
-  ctermi??, thermunit??, **cbattery??, mbattery??**.
+  ctermi??, thermunit??, **cbattery??, mbattery??**; etapa 12: sumcircelements, sumcirclb_b004m, hrbmap04.
+- **Número de cenários:** lido do .hdr em todas as etapas (10, 100…); só legendas mostram o número.
 
 **Detalhes de uso:** estágios para 2030 = `2 13` (o .bat aproveita só os dois primeiros números digitados);
 ano = 2030; para outro ano, os estágios dependem do início da rodada (rodada iniciando em dez/(A−1):
@@ -195,7 +224,12 @@ ano = 2030; para outro ano, os estágios dependem do início da rodada (rodada i
   - Baterias: implementadas (etapa 11 e balanço). O número exato "com × sem baterias" pede uma 2ª rodada do
     SDDP sem as baterias (comparar os vertimentos); sugerido ao usuário.
   - Deck novo PDE 2036 (ano 2030) na máquina do usuário (`C:\Estudo Curtailment\PDE 2036\...`): o usuário
-    instalou o Claude Code local no notebook para ler a pasta direto; scripts são os mesmos.
+    instalou o Claude Code local no notebook para ler a pasta direto; scripts são os mesmos. **Pendente:**
+    copiar os .bin (sumcir, cmgsuc, lscsup, lscinf, cmgbus, vergnd…) para a pasta e rodar
+    `rodar_tabelas_uf.bat` (rede mudou) antes do `rodar_tudo.bat`.
+  - Etapa 12 (somas de circuitos) testada com os .bin reais da rodada 2030 antiga e com dados sintéticos;
+    falta rodar no deck PDE 2036 com 100 cenários e interpretar (horas no limite × vertimento do lado preso;
+    horas "acima do limite" com cmgsuc = 0). Possível: incluir a etapa 12 nas apresentações (não feito).
   - Analisar 2032 (ou outros anos) com novas rodadas (mesmos scripts; informar o ano e os estágios).
   - Se surgirem barras/usinas novas em outro deck: rodar `barras_uf.py` para refazer as tabelas.
 

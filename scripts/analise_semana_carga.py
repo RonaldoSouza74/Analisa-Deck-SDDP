@@ -275,8 +275,9 @@ def grafico_horario(nome, j, X, C, tipos, saida):
     titulo = 'Brasil' if j is None else f'{nome} ({REGIAO_DA_UF[nome]})'
     fig.suptitle(f'{titulo} — perfil horário médio de cada mês, {ANO}', x=0.01, y=0.985, ha='left',
                  fontsize=14, fontweight='bold')
-    fig.text(0.01, 0.004, 'Média de todos os dias úteis (ou de fim de semana) do mês, para cada cenário; caixa = 10 '
-             'cenários (mínimo a máximo, linha = mediana). Fim de semana = 2 dias de menor carga de cada semana.',
+    fig.text(0.01, 0.004, 'Média de todos os dias úteis (ou de fim de semana) do mês, para cada cenário; caixa = '
+             f'{N_CEN} cenários (mínimo a máximo, linha = mediana). Fim de semana = 2 dias de menor carga de cada '
+             'semana.',
              fontsize=8.5, color=TEXTO2)
     fig.tight_layout(rect=(0, 0.01, 1, 0.955), h_pad=1.6, w_pad=2.5)
     pasta = os.path.join(saida, 'horario')

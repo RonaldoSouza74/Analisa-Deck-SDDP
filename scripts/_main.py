@@ -27,11 +27,12 @@ import graficos_uf                                                              
 import limites_uf                                                                 # noqa: E402
 import margem_barras                                                              # noqa: E402
 import relacao_gargalo                                                            # noqa: E402
+import somas_circuitos                                                            # noqa: E402
 
 FERRAMENTAS = {m.__name__: m for m in (
     agrega_saidas_uf, limites_uf, graficos_uf, analise_semana_carga, margem_barras,
     gargalo_cmo, gargalo_linhas, relacao_gargalo, gargalo_subsistema, balanco_uf,
-    apresentacao, apresentacao_detalhada, exemplo_cmo, barras_uf, baterias)}
+    apresentacao, apresentacao_detalhada, exemplo_cmo, barras_uf, baterias, somas_circuitos)}
 
 
 class _Tee:

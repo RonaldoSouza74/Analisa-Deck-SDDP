@@ -10,7 +10,12 @@ O QUE PRECISA
       * as saídas em .hdr + .bin: gergnd, vergnd, businj (ou bus_inj) e, se houver, bus_losses;
       * os arquivos de entrada do deck: hrload??.dat, dcirc.dat, mcirc.dat, circstatus_b004m.dat,
         dtrans.dat, mtrans.dat, transtatus_b004m.dat, ddcline.dat, mdcline.dat, dcnvlcc.dat,
-        mcnvlcc.dat, dclinestatus_b004m.dat, csumcirc.dat, sumcircub_b004m.dat.
+        mcnvlcc.dat, dclinestatus_b004m.dat, csumcirc.dat, sumcircub_b004m.dat,
+        sumcirclb_b004m.dat, sumcircelements.dat, hrbmap04.dat;
+      * para a etapa 12 (somas de circuitos): sumcir e cmgsuc .hdr/.bin (e, se houver, lscsup e
+        lscinf .hdr/.bin).
+- Qualquer número de cenários (10, 100...): todas as etapas leem o número de cenários do .hdr.
+  Com 100 cenários os .bin ficam ~10 vezes maiores e as etapas demoram mais.
 
 Os .bat e .py devem ficar todos nesta mesma pasta, junto com as tabelas
 barras_uf.csv, usinas_renovaveis_uf.csv e limites_uf.csv e o mapa_uf.json.
@@ -23,7 +28,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
   2. Estágios para os gráficos por estado (ex.: 2 13 = jan a dez de 2030; Enter = todos)
   3. Ano (Enter = 2030)
 
-Ele roda as 11 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 12 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -302,6 +307,55 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
                                     por hora do dia: descarga e carga, vertimento que sobrou,
                                     energia armazenada (% da capacidade), situação nas horas com
                                     vertimento e mês a mês
+
+12. rodar_somas_circuitos.bat  -> somas_circuitos.py
+   SOMAS DE CIRCUITOS = as restrições de intercâmbio que o próprio deck define (EXPN CA,
+   NNSE->SE, RECNE, EXPNE, RSUL CA, RSE, FNS+Bip GAranha, XI->SE, NE->SE...). Cada uma soma o
+   fluxo de um grupo de linhas e transformadores, cada um com coeficiente +1 ou -1 (para acertar
+   o sentido), e o SDDP limita essa soma:
+     csumcirc.dat          lista das somas e limites fixos
+     sumcircelements.dat   circuitos de cada soma e o coeficiente
+     sumcircub_b004m.dat / sumcirclb_b004m.dat   limites superior/inferior por data e patamar
+     hrbmap04.dat          patamar (bloco 1 a 4) de cada hora do ano
+   Saídas do SDDP usadas: sumcir (fluxo da soma), cmgsuc (custo marginal da restrição: diferente
+   de zero = no limite) e, se houver, lscsup/lscinf (limites que o SDDP usou, para conferir o deck).
+   Diferença para as etapas 2 e 9: lá os circuitos são somados pela DIVISA (estado ou subsistema)
+   e comparados com o limite físico de cada um; aqui são as somas escolhidas no planejamento,
+   com os limites de intercâmbio que o SDDP de fato impõe.
+   Para cada soma, hora e cenário do ano:
+     carregamento = fluxo ÷ limite do sentido do fluxo (superior se o fluxo é positivo);
+     NO LIMITE    = cmgsuc diferente de zero (sem cmgsuc: fluxo >= 99% do limite);
+     ACIMA        = fluxo mais de 1% além do limite com o cmgsuc zero (o SDDP não impôs a
+                    restrição naquela hora). Contado à parte: não entra como "no limite".
+   Lado de origem e de destino: pelo sentido de cada circuito (barra "de" -> "para", invertido
+   quando o coeficiente é -1), os estados que mais aparecem como origem formam o lado de origem.
+   No limite superior a energia presa fica no lado de origem; no inferior, no de destino.
+   Com a etapa 6 já rodada, soma o vertimento por gargalo (renovável sem GD + hidro turbinável)
+   dos estados do lado preso nas horas com a soma no limite. É coincidência, não divisão
+   exclusiva (várias somas e circuitos podem estar no limite na mesma hora).
+   Sem o sumcir.bin na pasta, sai só a composição e os limites (sem fluxo).
+   Saídas em resultados_uf\somas_circuitos:
+     composicao_somas.csv        cada circuito de cada soma: coeficiente, barras, estados e
+                                 subsistemas das pontas, sentido (origem -> destino), limite
+                                 físico, se é monitorado e se está em operação no ano
+     limites_somas_<ano>.csv     limite superior e inferior de cada soma por mês e patamar, pelo
+                                 deck e pelo SDDP (lscsup/lscinf), e o usado; horas de cada patamar
+     resumo_somas.csv            por soma: lados, limites, fluxo (média, mínimo, 5%, 50%, 95%,
+                                 máximo), % das horas no limite superior/inferior (ano e por mês),
+                                 % das horas acima do limite e o vertimento coincidente
+     perfil_horario_somas.csv    por soma e hora do dia (1 a 24): fluxo (média e 5/25/50/75/95%),
+                                 limites, % no limite e vertimento do lado preso
+     permanencia_somas.csv       curva de permanência de cada soma de 0% a 100% do tempo (de 0,5 em
+                                 0,5%): fluxo em MW e carregamento em % do limite
+     por_soma\soma_<cód>_<nome>.png  fluxo por hora do dia (caixas) x limites; % das horas no
+                                 limite (mês x hora do dia); vertimento do lado preso por hora;
+                                 permanência do fluxo e do carregamento
+     resumo_somas.png            % das horas no limite e vertimento coincidente de cada soma
+     permanencia_somas.png       permanência do carregamento de todas as somas, lado a lado
+   Opção --circuitos (o .bat pergunta): lê também acline_flow e transformer_flow (vários GB) e
+   confere se coeficiente x fluxo de cada circuito soma o sumcir (conferencia_somas.csv) e o
+   carregamento de cada circuito com a soma no limite (membros_somas.csv). Demora bem mais.
+   Opção --carregamento 99 (% do limite, quando não há cmgsuc).
 
 SIN COMPLETO
    Além de estados e subsistemas, as etapas também geram o SIN completo (tudo somado):

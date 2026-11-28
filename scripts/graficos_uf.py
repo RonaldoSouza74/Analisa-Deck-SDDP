@@ -1,7 +1,7 @@
 """Gráficos box plot por UF a partir dos CSV horários de agrega_saidas_uf.py.
 
 Para cada hora do dia (eixo x), o box plot mostra a distribuição dos valores em
-todos os dias do período e todos os cenários (ex.: 365 dias x 10 cenários =
+todos os dias do período e todos os cenários (ex., com 10 cenários: 365 dias x 10 cenários =
 3.650 valores por hora). Caixa = 25% a 75%, linha = mediana, bigodes = 5% a 95%,
 losango = média.
 
