@@ -13,6 +13,7 @@ rem   9) vertimento por gargalo entre subsistemas x excesso (CMO dos 14 subsiste
 rem  10) balanco por estado, por subsistema e do SIN nas horas de vertimento (renovavel + hidro + termica + baterias - carga)
 rem  11) baterias: carga e descarga por estado, subsistema e SIN, e quanto do vertimento absorvem
 rem  12) somas de circuitos (restricoes de intercambio do deck): limites, horas no limite, permanencia
+rem  13) estado x vizinhos: diferenca de CMO para cada vizinho e para o SIN, fluxo real em cada divisa
 rem Deixe este arquivo na mesma pasta dos scripts .py e das tabelas .csv e de dois cliques nele.
 
 cd /d "%~dp0"
@@ -73,18 +74,18 @@ echo   (vergnd_uf_horario.csv, gergnd_uf_horario.csv, businj_uf_horario.csv).
 echo   A etapa 1 sera feita agora.
 :etapa1
 echo.
-call :msg "===== [1/12] Agregando as saidas do SDDP por estado ====="
+call :msg "===== [1/13] Agregando as saidas do SDDP por estado ====="
 python com_log.py "%LOG%" agrega_saidas_uf.py "%CASO%"
 if errorlevel 1 goto erro
 
 :etapa2
 echo.
-call :msg "===== [2/12] Limites de exportacao/importacao por estado ====="
+call :msg "===== [2/13] Limites de exportacao/importacao por estado ====="
 python com_log.py "%LOG%" limites_uf.py "%CASO%" "%~dp0." "%RES%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [3/12] Graficos por estado ====="
+call :msg "===== [3/13] Graficos por estado ====="
 if not defined EST goto sem_estagios
 python com_log.py "%LOG%" graficos_uf.py "%RES%" --estagios %EST%
 goto depois_graficos
@@ -94,53 +95,58 @@ python com_log.py "%LOG%" graficos_uf.py "%RES%"
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [4/12] Dias uteis x fins de semana ====="
+call :msg "===== [4/13] Dias uteis x fins de semana ====="
 python com_log.py "%LOG%" analise_semana_carga.py "%RES%" --caso "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [5/12] Margem de escoamento das barras ====="
+call :msg "===== [5/13] Margem de escoamento das barras ====="
 python com_log.py "%LOG%" margem_barras.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [6/12] Vertimento por gargalo x excesso no sistema (custo marginal) ====="
+call :msg "===== [6/13] Vertimento por gargalo x excesso no sistema (custo marginal) ====="
 python com_log.py "%LOG%" gargalo_cmo.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [7/12] Linhas e transformadores no limite (fluxos) e graficos horarios por estado ====="
+call :msg "===== [7/13] Linhas e transformadores no limite (fluxos) e graficos horarios por estado ====="
 python com_log.py "%LOG%" gargalo_linhas.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [8/12] Relacao: vertimento x injecao x CMO x fluxo e limite fisico das linhas ====="
+call :msg "===== [8/13] Relacao: vertimento x injecao x CMO x fluxo e limite fisico das linhas ====="
 python com_log.py "%LOG%" relacao_gargalo.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [9/12] Vertimento por gargalo entre subsistemas x excesso (CMO dos subsistemas) ====="
+call :msg "===== [9/13] Vertimento por gargalo entre subsistemas x excesso (CMO dos subsistemas) ====="
 python com_log.py "%LOG%" gargalo_subsistema.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
-call :msg "===== [10/12] Balanco por estado, por subsistema e do SIN nas horas de vertimento ====="
+call :msg "===== [10/13] Balanco por estado, por subsistema e do SIN nas horas de vertimento ====="
 python com_log.py "%LOG%" balanco_uf.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 echo.
 if not exist "%CASO%\gerbat.hdr" goto sem_baterias
-call :msg "===== [11/12] Baterias: carga, descarga e vertimento absorvido ====="
+call :msg "===== [11/13] Baterias: carga, descarga e vertimento absorvido ====="
 python com_log.py "%LOG%" baterias.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 goto fim_baterias
 :sem_baterias
-call :msg "===== [11/12] Baterias: gerbat.hdr nao encontrado na pasta do caso, etapa pulada ====="
+call :msg "===== [11/13] Baterias: gerbat.hdr nao encontrado na pasta do caso, etapa pulada ====="
 :fim_baterias
 
 echo.
-call :msg "===== [12/12] Somas de circuitos: limites, horas no limite e permanencia ====="
+call :msg "===== [12/13] Somas de circuitos: limites, horas no limite e permanencia ====="
 python com_log.py "%LOG%" somas_circuitos.py "%CASO%" --ano %ANO%
+if errorlevel 1 goto erro
+
+echo.
+call :msg "===== [13/13] Estado x vizinhos: diferenca de CMO e fluxo real em cada divisa ====="
+python com_log.py "%LOG%" estados_vizinhos.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 >> "%LOG%" echo Concluido. Resultados em: %RES%
@@ -159,6 +165,7 @@ echo   balanco_sin\       balanco do SIN completo nas horas de vertimento
 echo   baterias\          baterias: carga, descarga e vertimento absorvido (estado, subsistema, SIN)
 echo   gargalo_subsistema\ vertimento por gargalo entre subsistemas x excesso, intercambios
 echo   somas_circuitos\   restricoes de intercambio do deck: limites, horas no limite, permanencia
+echo   estados_vizinhos\  CMO de cada estado x vizinhos e SIN; fluxo real em cada divisa x capacidade
 echo   limites_uf.csv     capacidade de exportacao/importacao por estado
 echo.
 pause

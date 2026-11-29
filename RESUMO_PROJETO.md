@@ -1,7 +1,7 @@
 # Resumo do projeto: vertimento (curtailment) renovável por estado a partir do SDDP
 
 Documento para dar continuidade ao trabalho em um novo projeto do Claude, sem perder contexto.
-Atualizado em 28/11/2026 (etapa 12 — somas de circuitos — e deck novo PDE 2036, seção 5.1).
+Atualizado em 29/11/2026 (etapa 13 — estado × vizinhos; etapa 12 — somas de circuitos — e deck novo PDE 2036, seção 5.1).
 
 ---
 
@@ -175,10 +175,11 @@ Atualizado em 28/11/2026 (etapa 12 — somas de circuitos — e deck novo PDE 20
 | 10 | `rodar_balanco.bat` | `balanco_uf.py` | Balanço por UF: renovável + hidro (gerhid) + térmica (gerter) − carga (demxba) = injeção; consumido no estado / exportado (contorno roxo) / vertido (hachurado), separado por situação da hora; também **por subsistema** (`balanco_subsistema\balanco_<ID>.png`, hachurado entre/dentro/excesso; usa `<var>_subsistema_horario.csv` da etapa 1 e a etapa 9) e do **SIN completo** (`balanco_sin\balanco_SIN.png`, gargalo/excesso = soma dos estados). **Baterias** (gerbat, batstg/batstgi, barra pelo cbattery??.dat) entram como fonte (descarga, empilhada) e consumo (carga, acima da linha da carga); painel de baixo à direita = baterias; "outros" = déficit e diferenças |
 | 11 | `rodar_baterias.bat` | `baterias.py` | **Baterias** por estado, subsistema e SIN: carga e descarga (gerbat com sinal; se só positivo, carga = (batstg − batstgi + descarga/ef_d)/ef_c), capacidade do mês (cbattery + mbattery, Existing=1 conta zero), armazenado. **Absorvido = carga nas horas com vertimento (> 1 MW) no mesmo grupo**; % absorvido = absorvido ÷ (vertimento que sobrou + absorvido), repartido por causa (gargalo/excesso; entre/dentro/excesso); situação das baterias nessas horas (cheias ≥ 98% Emax, potência máxima ≥ 98% Pmax, abaixo, paradas, descarregando). Saídas em `baterias\`: cadastro, resumo e mensal por estados/subsistemas/sin, horários (formato SDDP), `baterias_reducao_*.png`, `bateria_SIN.png`, `por_estado\`, `por_subsistema\` |
 | 12 | `rodar_somas_circuitos.bat` | `somas_circuitos.py` | **Somas de circuitos** (restrições de intercâmbio do deck: csumcirc + sumcircelements com coeficientes ±1 + limites por data e patamar em sumcircub/lb_b004m + hrbmap04): composição com sentido origem→destino e lados (estados/subsistemas; se as duas pontas estão no mesmo estado, usa as pontas), limites por mês × patamar (deck e lscsup/lscinf), fluxo (sumcir), no limite = cmgsuc ≠ 0 (sem cmgsuc: ≥ 99%), **acima do limite com cmgsuc = 0 contado à parte**, permanência do fluxo e do carregamento (0–100% de 0,5 em 0,5%), vertimento por gargalo do lado preso (etapa 6) nas horas no limite. Sem sumcir.bin sai só composição e limites. `--circuitos` confere Σcoef×fluxo (acline/transformer_flow) = sumcir. Saídas em `somas_circuitos\`: `composicao_somas.csv`, `limites_somas_<ano>.csv`, `resumo_somas.csv`, `perfil_horario_somas.csv`, `permanencia_somas.csv`, `por_soma\soma_<cód>_<nome>.png`, `resumo_somas.png`, `permanencia_somas.png` |
+| 13 | `rodar_estados_vizinhos.bat` | `estados_vizinhos.py` | **Estado × vizinhos.** (a) CMO do estado − CMO de **cada** vizinho com divisa (limites_pares_uf, etapa 2) e − CMO do SIN, hora a hora (lê `gargalo_cmo\cmo_uf_horario.csv` da etapa 6, rápido): média/5/50/95%, % das horas mais barato (< −1 $/MWh) / igual / mais caro, % do vertimento (total e de gargalo) com o estado mais barato que cada vizinho. (b) **Fluxo real por divisa** = Σ fluxos com sinal dos circuitos de `circuitos_fronteira_uf.csv` (acline_flow, transformer_flow, dclink em GWh×1000; elo CC orientado pelos conversores dcnvlcc/ddcline) × capacidade da divisa; % horas com algum circuito da divisa ≥ 99% do Rating e qual; exportação líquida do estado × limite teórico e conferência com businj (diferença = perdas). `--sem-fluxo` faz só (a). Saídas em `estados_vizinhos\`: `cmo_estado_vizinhos.csv` (+ `_perfil_horario.csv`, `_matriz.png`), `fluxo_divisas.csv` (+ `_perfil_horario.csv`, `_resumo.png`), `exportacao_liquida_uf.csv`, `por_estado\<UF>_vizinhos.png` (SIN + 6 vizinhos: CMO e fluxo por hora, caixas dos cenários). Testado com dados sintéticos de resposta conhecida (rede do deck novo); sinal do dclink (+ = barra "de" → "para") ainda a confirmar com dados reais pela conferência com businj |
 | — | `rodar_apresentacao.bat` | `apresentacao.py` | Monta `resultados_uf\apresentacao\apresentacao_vertimento_<ano>.pptx` (python-pptx) com os PNGs das etapas e títulos calculados dos CSVs; seções **SIN completo** (após o método) e **Baterias** (antes das conclusões, com cartões, explicação do método e gráficos); gera `mapa_vertimento_uf.png` (mapa do Brasil por UF, contorno IBGE em `mapa_uf.json`) e `tecnologia_uf.png` (ano, sem GD); divide figuras altas em 2–3 slides |
 | — | `rodar_apresentacao_detalhada.bat` | `apresentacao_detalhada.py` | PowerPoint só com balanço, situação das horas, circuitos e baterias: SIN completo → Brasil → subsistemas → estados, com quadro "Como ler" e notas |
 | — | `rodar_exemplo_cmo.bat` | `exemplo_cmo.py` | Exemplo com dados reais: para um subsistema, hora do dia e fonte, lista todos os momentos com vertimento (MW, CMO da barra, do subsistema e do SIN, classificação) e faz Σ(CMO×MW)÷ΣMW e ΣMW÷vezes da hora, reproduzindo os pontos do `subsistema_<ID>.png` |
-| — | `rodar_tudo.bat` | `com_log.py` | Roda as 12 etapas (9 = subsistemas antes de 10 = balanço; 11 = baterias, pulada se não houver gerbat.hdr; 12 = somas de circuitos; pode pular a etapa 1 com S, se os resultados dela existirem) e grava o log |
+| — | `rodar_tudo.bat` | `com_log.py` | Roda as 13 etapas (9 = subsistemas antes de 10 = balanço; 11 = baterias, pulada se não houver gerbat.hdr; 12 = somas de circuitos; 13 = estado × vizinhos; pode pular a etapa 1 com S, se os resultados dela existirem) e grava o log |
 | — | `rodar_tabelas_uf.bat` | `barras_uf.py` | Refaz as tabelas de UF para outro deck (guarda as anteriores em `tabelas_anteriores`) |
 | — | (sem .bat) | `barras_uf.py` | Refaz as tabelas de UF a partir do deck |
 
@@ -208,6 +209,14 @@ ano = 2030; para outro ano, os estágios dependem do início da rodada (rodada i
   **Mediana e faixa 5–95%**: valor do meio e intervalo que contém 90% das ocorrências.
 - **Térmicas não têm "vertimento"**: são reduzidas até o mínimo.
 - Capacidade de divisa somada ≠ capacidade de transferência (N‑1, distribuição de fluxo).
+- **Três "somas" diferentes:** etapa 2 = soma dos Ratings dos circuitos da divisa (teto teórico, nunca
+  atingido: BA 93,7 GW); etapa 12 = somas de circuitos do deck (cortes do planejamento com limite que o SDDP
+  impõe; cmgsuc ≠ 0 = ativa); etapa 13 = fluxo REAL somado na divisa (o que de fato passou). A BA exporta
+  pouco (~8 GW no máximo na rodada antiga) porque o líquido é limitado pelo excedente, não pela rede.
+- **CMO de referência:** a classificação gargalo × excesso usa o SIN (pergunta "a energia chega ao resto do
+  país?"); o CMO de cada vizinho (etapa 13) diz **em relação a qual divisa** o estado fica preso.
+  CMO do estado = mediana das barras: gargalo dentro do estado aparece só pela barra da usina (etapa 6) e
+  pelos circuitos (etapa 7).
 
 ## 9. Situação atual e próximos passos
 
@@ -230,6 +239,9 @@ ano = 2030; para outro ano, os estágios dependem do início da rodada (rodada i
   - Etapa 12 (somas de circuitos) testada com os .bin reais da rodada 2030 antiga e com dados sintéticos;
     falta rodar no deck PDE 2036 com 100 cenários e interpretar (horas no limite × vertimento do lado preso;
     horas "acima do limite" com cmgsuc = 0). Possível: incluir a etapa 12 nas apresentações (não feito).
+  - Etapa 13 (estado × vizinhos) implementada em 29/11/2026; falta rodar com dados reais, conferir na
+    `exportacao_liquida_uf.csv` se a diferença com o businj é pequena (perdas) — se não for, revisar o
+    sinal do dclink — e incluir nas apresentações (não feito).
   - Analisar 2032 (ou outros anos) com novas rodadas (mesmos scripts; informar o ano e os estágios).
   - Se surgirem barras/usinas novas em outro deck: rodar `barras_uf.py` para refazer as tabelas.
 

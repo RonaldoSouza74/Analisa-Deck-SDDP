@@ -28,7 +28,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
   2. Estágios para os gráficos por estado (ex.: 2 13 = jan a dez de 2030; Enter = todos)
   3. Ano (Enter = 2030)
 
-Ele roda as 12 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 13 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -356,6 +356,48 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    confere se coeficiente x fluxo de cada circuito soma o sumcir (conferencia_somas.csv) e o
    carregamento de cada circuito com a soma no limite (membros_somas.csv). Demora bem mais.
    Opção --carregamento 99 (% do limite, quando não há cmgsuc).
+
+13. rodar_estados_vizinhos.bat  -> estados_vizinhos.py
+   ESTADO x VIZINHOS, em duas partes. Rode antes as etapas 2 e 6 para o mesmo caso.
+   (a) DIFERENÇA DE CMO: CMO do estado (mediana das barras CA do estado, o mesmo da etapa 6)
+       menos o CMO de CADA estado vizinho (todos os que têm divisa, pelo limites_pares_uf.csv)
+       e menos o CMO do SIN (mediana de todas as barras), hora a hora e cenário a cenário.
+       Diferença < -1 $/MWh = o estado está MAIS BARATO que o vizinho: há um limite de rede
+       entre os dois em algum ponto do caminho (não necessariamente na divisa). Dentro de
+       ±1 $/MWh = mesmo preço. Também diz quanto do vertimento do estado (total e só o de
+       gargalo, da etapa 6) aconteceu com o estado mais barato que cada vizinho.
+       Só lê CSVs das etapas 2 e 6 (rápido).
+   (b) FLUXO REAL EM CADA DIVISA: soma, hora a hora, do fluxo dos circuitos que cruzam a divisa
+       (circuitos_fronteira_uf.csv da etapa 2): linhas (acline_flow), transformadores
+       (transformer_flow) e elos CC (dclink), com sinal (+ = do 1º estado para o 2º). É o fluxo
+       LÍQUIDO: circuitos da mesma divisa em sentidos opostos se compensam. Comparado com a
+       capacidade da divisa (soma dos Ratings, etapa 2). Também a exportação líquida de cada
+       estado (soma das suas divisas) x o limite teórico (limites_uf.csv) e, como conferência,
+       x a injeção líquida das barras do estado (businj da etapa 1; a diferença são perdas).
+       Circuito "no limite": |fluxo| >= 99% do Rating (circuitos não monitorados podem passar
+       de 100%, o SDDP não os limita). Lê acline_flow e transformer_flow (vários GB, demora);
+       sem o acline_flow.bin na pasta, ou com a opção --sem-fluxo, faz só a parte (a).
+   Saídas em resultados_uf\estados_vizinhos:
+     cmo_estado_vizinhos.csv     por estado x (SIN e cada vizinho): capacidade da divisa nos dois
+                                 sentidos, diferença de CMO (média, 5%, 50%, 95%), % das horas
+                                 mais barato / mesmo CMO / mais caro, vertimento do estado e % dele
+                                 (total e de gargalo) com o estado mais barato que aquele vizinho
+     cmo_estado_vizinhos_perfil_horario.csv   o mesmo por hora do dia (1 a 24)
+     cmo_estado_vizinhos_matriz.png  mapa estado x vizinho: % das horas mais barato
+     fluxo_divisas.csv           por divisa: capacidade nos dois sentidos, fluxo líquido (média,
+                                 5/50/95%, máximo em cada sentido e em % da capacidade), % das
+                                 horas com algum circuito da divisa no limite e qual circuito mais
+                                 fica no limite, fluxo quando cada lado verte por gargalo, % das
+                                 horas com cada lado mais barato
+     fluxo_divisas_perfil_horario.csv   fluxo por divisa e hora do dia (média e 5/25/50/75/95%)
+     fluxo_divisas_resumo.png    capacidade x maior fluxo e P95 de cada divisa, nos dois sentidos
+     exportacao_liquida_uf.csv   exportação líquida de cada estado x limite teórico; conferência
+                                 com a injeção líquida das barras (businj)
+     por_estado\<UF>_vizinhos.png  uma linha para o SIN e uma para cada vizinho (os 6 de maior
+                                 capacidade): à esquerda a diferença de CMO por hora do dia
+                                 (caixas dos cenários), à direita o fluxo líquido pela divisa
+                                 (na linha do SIN, a exportação líquida total do estado)
+   Opções: --tolerancia 1 ($/MWh), --sem-fluxo.
 
 SIN COMPLETO
    Além de estados e subsistemas, as etapas também geram o SIN completo (tudo somado):
