@@ -377,6 +377,18 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
        Circuito "no limite": |fluxo| >= 99% do Rating (circuitos não monitorados podem passar
        de 100%, o SDDP não os limita). Lê acline_flow e transformer_flow (vários GB, demora);
        sem o acline_flow.bin na pasta, ou com a opção --sem-fluxo, faz só a parte (a).
+   (c) COMPARAÇÃO COM AS SOMAS DE CIRCUITOS (restrições entre regiões do deck): não existe no deck
+       uma restrição "entre dois estados"; as somas (etapa 12) juntam circuitos de várias divisas
+       e às vezes circuitos internos. Para cada divisa, a etapa lista as somas que têm circuitos
+       nela (quantos da divisa, quantos no total, o sentido positivo da soma visto da divisa) e
+       compara o fluxo real da divisa com o fluxo e o limite da soma (sumcir, cmgsuc). Precisa da
+       etapa 12 já rodada (composicao_somas.csv e limites_somas_<ano>.csv), do hrbmap??.dat e do
+       sumcir (e cmgsuc) .hdr/.bin na pasta do caso; sem eles, essa parte fica de fora.
+   (d) CURVAS DE PERMANÊNCIA de 5% em 5% (do maior para o menor fluxo; 100% = menor valor do ano):
+       fluxo de cada divisa, da soma de circuitos principal (a que tem mais circuitos da divisa;
+       empate: a de menos circuitos no total) e exportação líquida de cada estado, com as linhas
+       do limite teórico entre os estados e do limite da soma (o maior valor do ano, pois o limite
+       da soma muda por mês e patamar; o carregamento da soma em % do limite hora a hora vai no CSV).
    Saídas em resultados_uf\estados_vizinhos:
      cmo_estado_vizinhos.csv     por estado x (SIN e cada vizinho): capacidade da divisa nos dois
                                  sentidos, diferença de CMO (média, 5%, 50%, 95%), % das horas
@@ -385,7 +397,9 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      cmo_estado_vizinhos_perfil_horario.csv   o mesmo por hora do dia (1 a 24)
      cmo_estado_vizinhos_matriz.png  mapa estado x vizinho: % das horas mais barato
      fluxo_divisas.csv           por divisa: capacidade nos dois sentidos, fluxo líquido (média,
-                                 5/50/95%, máximo em cada sentido e em % da capacidade), % das
+                                 5/50/95%, máximo e P95 em cada sentido e em % da capacidade),
+                                 somas de circuitos que passam pela divisa e o limite e % das horas
+                                 no limite da principal, % das
                                  horas com algum circuito da divisa no limite e qual circuito mais
                                  fica no limite, fluxo quando cada lado verte por gargalo, % das
                                  horas com cada lado mais barato
@@ -393,6 +407,16 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      fluxo_divisas_resumo.png    capacidade x maior fluxo e P95 de cada divisa, nos dois sentidos
      exportacao_liquida_uf.csv   exportação líquida de cada estado x limite teórico; conferência
                                  com a injeção líquida das barras (businj)
+     divisas_x_somas.csv         divisa x soma de circuitos que passa por ela: circuitos da divisa
+                                 na soma, sentido, limites da soma (mín. e máx. do ano em cada
+                                 sentido), fluxo da soma e da divisa, % das horas com a soma no
+                                 limite e o fluxo da divisa (MW e % do limite teórico) nessas horas
+     permanencia_divisas.csv     permanência (5% a 100%) do fluxo de cada divisa, em MW e em % do
+                                 limite teórico, e do fluxo e do carregamento da soma principal
+     permanencia_exportacao_uf.csv  permanência da exportação líquida de cada estado x limite
+     permanencia\<UF>_permanencia.png  exportação líquida do estado e cada divisa (sentido estado ->
+                                 vizinho): curva de permanência do fluxo real, linhas tracejadas do
+                                 limite teórico, curva e limite (pontilhado) da soma principal
      por_estado\<UF>_vizinhos.png  uma linha para o SIN e uma para cada vizinho (os 6 de maior
                                  capacidade): à esquerda a diferença de CMO por hora do dia
                                  (caixas dos cenários), à direita o fluxo líquido pela divisa

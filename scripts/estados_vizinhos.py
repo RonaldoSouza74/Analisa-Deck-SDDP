@@ -50,6 +50,8 @@ COR_SIN = '#8a8984'
 CORES = ['#2a78d6', '#eb6834', '#1baf7a', '#6250d6', '#e87ba4', '#eda100']     # ordem fixa
 N_VIZ_FIG = 6                     # vizinhos mostrados no gráfico de cada estado (os de maior capacidade)
 LIM_FRAC = 0.99                   # circuito "no limite": |fluxo| >= 99% do Rating
+PCT_PERM = np.arange(5, 101, 5)   # pontos das curvas de permanência (% do tempo), de 5 em 5%
+COR_FLUXO, COR_SOMA, COR_LIM = '#2a78d6', '#eb6834', '#52514e'
 
 
 # ----------------------------------------------------------------------------
@@ -424,6 +426,9 @@ def fluxos(a, res, saida, pares, chaves, ufs, hd, idx_h, vg, dif, tol, lim_uf):
         if h_lim[i_el] > pior.get(q, ('', -1))[1]:
             pior[q] = (f'{nome} ({t})', h_lim[i_el])
 
+    # --- somas de circuitos (restrições de intercâmbio do deck) que passam por cada divisa ---------
+    SM = somas_divisas(a, res, chaves, lista_pares, n_circ_par, ref)
+
     # --- tabela por divisa ---------------------------------------------------------------
     linhas = []
     for q, (ua, ub) in enumerate(lista_pares):
@@ -441,6 +446,18 @@ def fluxos(a, res, saida, pares, chaves, ufs, hd, idx_h, vg, dif, tol, lim_uf):
                    circuito_que_mais_fica_no_limite=pior[q][0] if q in pior and pior[q][1] > 0 else '',
                    pct_horas_desse_circuito_no_limite=r1(100 * pior[q][1] / N, 2) if q in pior and pior[q][1] > 0
                    else '')
+        lin.update(p95_a_para_b_pct_capacidade=r1(100 * max(pct(x, 95), 0) / cab, 1) if cab > 0 else '',
+                   p95_b_para_a_pct_capacidade=r1(100 * max(-pct(x, 5), 0) / cba, 1) if cba > 0 else '')
+        lst = SM.get(q, [])
+        if lst:
+            lin['somas_que_passam_pela_divisa'] = '; '.join(
+                f'{z["nome"]} ({z["n_div"]} de {n_circ_par[(ua, ub)]} circuitos)' for z in lst)
+            z = lst[0]
+            la, lb = lim_max(z['lim_ab']), lim_max(z['lim_ba'])
+            lin.update(soma_principal=z['nome'],
+                       limite_soma_principal_a_para_b_max_MW=r1(la, 0) if la is not None else '',
+                       limite_soma_principal_b_para_a_max_MW=r1(lb, 0) if lb is not None else '',
+                       pct_horas_soma_principal_no_limite=r1(100 * z['atv'].mean(), 2) if z['atv'] is not None else '')
         for u, rot in ((ua, 'a'), (ub, 'b')):
             if u in vg and vg[u] is not None:
                 m = np.nan_to_num(vg[u]) > 0
@@ -454,7 +471,10 @@ def fluxos(a, res, saida, pares, chaves, ufs, hd, idx_h, vg, dif, tol, lim_uf):
     cab = ['uf_a', 'uf_b', 'n_circuitos_lidos', 'capacidade_a_para_b_MW', 'capacidade_b_para_a_MW',
            'fluxo_medio_a_para_b_MW', 'fluxo_p5_MW', 'fluxo_p50_MW', 'fluxo_p95_MW', 'fluxo_max_a_para_b_MW',
            'fluxo_max_b_para_a_MW', 'pct_horas_a_exporta_para_b', 'max_a_para_b_pct_capacidade',
-           'max_b_para_a_pct_capacidade', 'pct_horas_algum_circuito_da_divisa_no_limite',
+           'max_b_para_a_pct_capacidade', 'p95_a_para_b_pct_capacidade', 'p95_b_para_a_pct_capacidade',
+           'somas_que_passam_pela_divisa', 'soma_principal', 'limite_soma_principal_a_para_b_max_MW',
+           'limite_soma_principal_b_para_a_max_MW', 'pct_horas_soma_principal_no_limite',
+           'pct_horas_algum_circuito_da_divisa_no_limite',
            'circuito_que_mais_fica_no_limite', 'pct_horas_desse_circuito_no_limite',
            'fluxo_medio_a_para_b_quando_a_verte_por_gargalo_MW', 'fluxo_medio_a_para_b_quando_b_verte_por_gargalo_MW',
            'pct_horas_a_mais_barato_que_b', 'pct_horas_b_mais_barato_que_a']
@@ -508,8 +528,275 @@ def fluxos(a, res, saida, pares, chaves, ufs, hd, idx_h, vg, dif, tol, lim_uf):
                         r1(np.nanmean(ij - x), 0) if ij is not None else ''])
     print(f'(b) fluxo por divisa: {n_par} divisas, {N} horas x cenários; arquivos fluxo_divisas.csv e '
           f'exportacao_liquida_uf.csv')
+    tabela_divisas_somas(lista_pares, F, pares, SM, n_circ_par, saida)
+    permanencias(lista_pares, F, pares, SM, exp_uf, lim_uf, ufs, saida)
     resumo_divisas(lista_pares, F, pares, saida, n_cen)
     return dict(F=F, pares=lista_pares), exp_uf
+
+
+# ----------------------------------------------------------------------------
+def somas_divisas(a, res, chaves, lista_pares, n_circ_par, ref):
+    """Somas de circuitos do deck que têm circuitos cruzando cada divisa (composição e limites da etapa 12,
+    fluxo do sumcir, cmgsuc). Devolve {índice do par: [dict por soma, a que tem mais circuitos da divisa
+    primeiro]}, com o fluxo e os limites da soma orientados no sentido a -> b do par."""
+    import glob
+    from somas_circuitos import mapa_blocos, achar_coluna
+    ps = os.path.join(res, 'somas_circuitos')
+    arq_c, arq_l = os.path.join(ps, 'composicao_somas.csv'), os.path.join(ps, f'limites_somas_{a.ano}.csv')
+    falta = [x for x in (arq_c, arq_l) if not os.path.exists(x)]
+    if falta:
+        print(f'  AVISO: não achei {", ".join(falta)} (etapa 12); sem a comparação com as somas de circuitos')
+        return {}
+    if not glob.glob(os.path.join(a.caso, 'hrbmap*.dat')):
+        print('  AVISO: não achei hrbmap??.dat no caso; sem a comparação com as somas de circuitos')
+        return {}
+    sfl = abrir(a.caso, 'sumcir', obrigatorio=False)
+    if sfl is None:
+        return {}
+    suc = abrir(a.caso, 'cmgsuc', obrigatorio=False)
+    for h in (sfl, suc):
+        if h is not None and (h['horas'] != ref['horas'] or h['n_cen'] != ref['n_cen']):
+            print(f'  AVISO: {h["nome"]} tem horas/cenários diferentes do acline_flow; sem a comparação com as somas')
+            return {}
+    i_par = {k: i for i, k in enumerate(lista_pares)}
+    memb = collections.defaultdict(list)
+    nomes = {}
+    for r in ler_tab(arq_c):
+        if str(r.get('em_operacao', '1')).strip() not in ('1', 'True', 'true'):
+            continue
+        cod = int(r['soma_codigo'])
+        nomes[cod] = r['soma']
+        memb[cod].append(r)
+
+    def f_(v):
+        return float(v) if v not in ('', None) else np.nan
+    lim = collections.defaultdict(dict)                        # código -> {(mês, bloco): (inferior, superior)}
+    for r in ler_tab(arq_l):
+        lim[int(r['soma_codigo'])][(int(r['mes']), int(r['bloco']))] = (f_(r['limite_inferior_usado_MW']),
+                                                                       f_(r['limite_superior_usado_MW']))
+    mapa, _ = mapa_blocos(a.caso, a.ano)
+    out = collections.defaultdict(list)
+    for cod, ms in memb.items():
+        votos = collections.defaultdict(list)                  # par -> sinais (+1: soma positiva = a -> b)
+        for r in ms:
+            ua, ub = r['uf_de'], r['uf_para']
+            if not ua or not ub or ua == ub or '?' in ua or '?' in ub:
+                continue
+            par = tuple(sorted((ua, ub)))
+            if par in i_par:
+                coef = float(r['coeficiente'] or 0)
+                votos[par].append((1 if coef > 0 else -1) * (1 if ua == par[0] else -1))
+        if not votos:
+            continue
+        j_f = achar_coluna(sfl['nomes'], nomes[cod])
+        if j_f is None:
+            print(f'  AVISO: soma {nomes[cod]} não está no sumcir; fica fora da comparação')
+            continue
+        j_s = achar_coluna(suc['nomes'], nomes[cod]) if suc is not None else None
+        fl_, ub_, lb_, at_ = [], [], [], []
+        for (e, c) in chaves:
+            m = mes_ano(ref, e)[0]
+            b = mapa[m]
+            fl_.append(bloco(sfl, e, c)[:, j_f])
+            L = np.array([lim[cod].get((m, bb + 1), (np.nan, np.nan)) for bb in range(int(b.max()) + 1)])
+            lb_.append(L[b, 0])
+            ub_.append(L[b, 1])
+            if j_s is not None:
+                at_.append(np.abs(bloco(suc, e, c)[:, j_s]) > 1e-9)
+        fl_, ub_, lb_ = (np.concatenate(x).astype(np.float32) for x in (fl_, ub_, lb_))
+        atv = np.concatenate(at_) if at_ else None
+        for par, vs in votos.items():
+            sg = 1 if sum(vs) >= 0 else -1
+            out[i_par[par]].append(dict(
+                codigo=cod, nome=nomes[cod], sinal=sg, misto=len(set(vs)) > 1, n_div=len(vs), n_soma=len(ms),
+                so_divisa=len(vs) == len(ms), fl=sg * fl_,
+                lim_ab=ub_ if sg > 0 else -lb_, lim_ba=-lb_ if sg > 0 else ub_, atv=atv))
+    for q in out:
+        out[q].sort(key=lambda z: (-z['n_div'], z['n_soma'], z['codigo']))   # empate: a soma mais específica
+    print(f'  somas de circuitos que passam por divisas entre estados: '
+          f'{len({z["codigo"] for v in out.values() for z in v})} somas em {len(out)} divisas')
+    return dict(out)
+
+
+def lim_max(L):
+    return float(np.nanmax(L)) if L is not None and np.isfinite(L).any() else None
+
+
+def tabela_divisas_somas(lista_pares, F, pares, SM, n_circ_par, saida):
+    """Uma linha por divisa x soma de circuitos que tem circuitos nela."""
+    cab = ['uf_a', 'uf_b', 'capacidade_a_para_b_MW', 'capacidade_b_para_a_MW', 'soma_codigo', 'soma',
+           'sentido_positivo_da_soma', 'circuitos_da_divisa_na_soma', 'circuitos_da_divisa_lidos',
+           'circuitos_da_soma', 'soma_so_com_circuitos_desta_divisa',
+           'limite_soma_a_para_b_min_MW', 'limite_soma_a_para_b_max_MW', 'limite_soma_b_para_a_min_MW',
+           'limite_soma_b_para_a_max_MW', 'fluxo_soma_a_para_b_p95_MW', 'fluxo_soma_max_a_para_b_MW',
+           'fluxo_soma_max_b_para_a_MW', 'fluxo_divisa_p95_MW', 'fluxo_divisa_max_a_para_b_MW',
+           'fluxo_divisa_max_b_para_a_MW', 'pct_horas_soma_no_limite',
+           'fluxo_divisa_medio_com_soma_no_limite_MW', 'fluxo_divisa_com_soma_no_limite_pct_capacidade']
+    with open(os.path.join(saida, 'divisas_x_somas.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=cab, restval='')
+        w.writeheader()
+        for q, (ua, ub) in enumerate(lista_pares):
+            x = F[q].astype(np.float64)
+            cab_, cba_ = capacidade(pares, ua, ub), capacidade(pares, ub, ua)
+            for z in SM.get(q, []):
+                y = z['fl'].astype(np.float64)
+                lin = dict(uf_a=ua, uf_b=ub, capacidade_a_para_b_MW=round(cab_), capacidade_b_para_a_MW=round(cba_),
+                           soma_codigo=z['codigo'], soma=z['nome'],
+                           sentido_positivo_da_soma=(f'{ua} -> {ub}' if z['sinal'] > 0 else f'{ub} -> {ua}') +
+                           (' (circuitos da divisa nos dois sentidos)' if z['misto'] else ''),
+                           circuitos_da_divisa_na_soma=z['n_div'], circuitos_da_divisa_lidos=n_circ_par[(ua, ub)],
+                           circuitos_da_soma=z['n_soma'],
+                           soma_so_com_circuitos_desta_divisa='sim' if z['so_divisa'] else 'não',
+                           fluxo_soma_a_para_b_p95_MW=r1(pct(y, 95), 0), fluxo_soma_max_a_para_b_MW=r1(max(y.max(), 0), 0),
+                           fluxo_soma_max_b_para_a_MW=r1(max(-y.min(), 0), 0), fluxo_divisa_p95_MW=r1(pct(x, 95), 0),
+                           fluxo_divisa_max_a_para_b_MW=r1(max(x.max(), 0), 0),
+                           fluxo_divisa_max_b_para_a_MW=r1(max(-x.min(), 0), 0))
+                for rot, L in (('a_para_b', z['lim_ab']), ('b_para_a', z['lim_ba'])):
+                    if np.isfinite(L).any():
+                        lin[f'limite_soma_{rot}_min_MW'] = r1(np.nanmin(L), 0)
+                        lin[f'limite_soma_{rot}_max_MW'] = r1(np.nanmax(L), 0)
+                if z['atv'] is not None:
+                    at = z['atv']
+                    lin['pct_horas_soma_no_limite'] = r1(100 * at.mean(), 2)
+                    if at.any():
+                        xa = x[at]
+                        lin['fluxo_divisa_medio_com_soma_no_limite_MW'] = r1(xa.mean(), 0)
+                        cap_h = np.where(xa >= 0, cab_, cba_)
+                        with np.errstate(invalid='ignore', divide='ignore'):
+                            lin['fluxo_divisa_com_soma_no_limite_pct_capacidade'] = r1(
+                                100 * np.nanmean(np.where(cap_h > 0, np.abs(xa) / cap_h, np.nan)), 1)
+                w.writerow(lin)
+
+
+def curva(x):
+    """Curva de permanência: valor superado em p% do tempo (p = 5, 10, ..., 100; 100% = mínimo)."""
+    x = np.asarray(x, dtype=np.float64)
+    x = np.sort(x[np.isfinite(x)])[::-1]
+    if not len(x):
+        return np.full(len(PCT_PERM), np.nan)
+    return x[np.round(PCT_PERM / 100 * (len(x) - 1)).astype(int)]
+
+
+def carreg_soma(z):
+    """Carregamento da soma, hora a hora, em % do limite do sentido do fluxo (+ a -> b, - b -> a)."""
+    with np.errstate(invalid='ignore', divide='ignore'):
+        c = np.where(z['fl'] >= 0, 100 * z['fl'] / z['lim_ab'], -100 * (-z['fl']) / z['lim_ba'])
+    c[~np.isfinite(c)] = np.nan
+    return c
+
+
+def permanencias(lista_pares, F, pares, SM, exp_uf, lim_uf, ufs, saida):
+    pasta = os.path.join(saida, 'permanencia')
+    os.makedirs(pasta, exist_ok=True)
+    with open(os.path.join(saida, 'permanencia_divisas.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['uf_a', 'uf_b', 'pct_do_tempo', 'fluxo_a_para_b_MW', 'capacidade_a_para_b_MW',
+                    'capacidade_b_para_a_MW', 'fluxo_pct_da_capacidade', 'soma_principal', 'fluxo_soma_a_para_b_MW',
+                    'limite_soma_a_para_b_max_MW', 'limite_soma_b_para_a_max_MW', 'carregamento_soma_pct_do_limite'])
+        for q, (ua, ub) in enumerate(lista_pares):
+            cab_, cba_ = capacidade(pares, ua, ub), capacidade(pares, ub, ua)
+            cx = curva(F[q])
+            z = SM.get(q, [None])[0]
+            cs = curva(z['fl']) if z else None
+            cc = curva(carreg_soma(z)) if z else None
+            la, lb = (lim_max(z['lim_ab']), lim_max(z['lim_ba'])) if z else (None, None)
+            for k, p_ in enumerate(PCT_PERM):
+                v = cx[k]
+                capd = cab_ if v >= 0 else cba_
+                w.writerow([ua, ub, int(p_), r1(v, 0), round(cab_), round(cba_),
+                            r1(100 * v / capd, 1) if capd > 0 else '',
+                            z['nome'] if z else '', r1(cs[k], 0) if z else '',
+                            r1(la, 0) if la is not None else '', r1(lb, 0) if lb is not None else '',
+                            r1(cc[k], 1) if z else ''])
+    with open(os.path.join(saida, 'permanencia_exportacao_uf.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['uf', 'pct_do_tempo', 'exportacao_liquida_MW', 'limite_exportacao_MW', 'limite_importacao_MW',
+                    'pct_do_limite'])
+        for u, x in exp_uf.items():
+            ce = curva(x)
+            le, li = lim_uf.get(u, (0, 0))
+            for k, p_ in enumerate(PCT_PERM):
+                v = ce[k]
+                lm = le if v >= 0 else li
+                w.writerow([u, int(p_), r1(v, 0), round(le), round(li), r1(100 * v / lm, 1) if lm > 0 else ''])
+    for u in ufs:
+        if u not in exp_uf:
+            continue
+        viz = []
+        for q, (ua, ub) in enumerate(lista_pares):
+            if u in (ua, ub):
+                viz.append((q, ub if u == ua else ua, 1 if u == ua else -1))
+        viz.sort(key=lambda t: -(capacidade(pares, u, t[1]) + capacidade(pares, t[1], u)))
+        figura_permanencia(u, viz, F, exp_uf[u], lim_uf.get(u, (0, 0)), pares, SM, pasta)
+    print('  curvas de permanência (5% a 100%): permanencia_divisas.csv, permanencia_exportacao_uf.csv e '
+          'permanencia\\<UF>_permanencia.png')
+
+
+def figura_permanencia(u, viz, F, exp_u, lim, pares, SM, pasta):
+    """Um painel para a exportação líquida do estado e um para cada divisa, no sentido u -> vizinho."""
+    from matplotlib.lines import Line2D
+    n = 1 + len(viz)
+    nc = 3 if n > 4 else 2
+    nl = int(np.ceil(n / nc))
+    fig, axs = plt.subplots(nl, nc, figsize=(6.2 * nc, 3.7 * nl + 1.3), squeeze=False)
+    axs = axs.ravel()
+
+    def fmt(v):
+        return f'{v:,.0f}'.replace(',', '.')
+
+    def painel(ax, curva_, cor, cap_mais, cap_menos, titulo):
+        ax.plot(PCT_PERM, curva_, color=cor, linewidth=2.2, marker='o', markersize=3)
+        if cap_mais > 0:
+            ax.axhline(cap_mais, color=COR_LIM, linestyle='--', linewidth=1.2)
+        if cap_menos > 0:
+            ax.axhline(-cap_menos, color=COR_LIM, linestyle='--', linewidth=1.2)
+        ax.axhline(0, color=TEXTO2, linewidth=0.7)
+        ax.set_xlim(3, 102)
+        ax.set_xticks(range(10, 101, 10))
+        ax.set_xticks(PCT_PERM, minor=True)
+        ax.grid(color=GRADE, linewidth=0.6)
+        ax.grid(which='minor', axis='x', color=GRADE, linewidth=0.4)
+        ax.set_title(titulo, fontsize=8.3, loc='left')
+        ax.tick_params(labelsize=7.5)
+
+    le, li = lim
+    painel(axs[0], curva(exp_u), TEXTO, le, li,
+           f'{u}: exportação líquida total (MW)\nlimite teórico: exportação {fmt(le)} / importação {fmt(li)}')
+    for i, (q, v, sg) in enumerate(viz):
+        ax = axs[i + 1]
+        cuv, cvu = capacidade(pares, u, v), capacidade(pares, v, u)
+        tit = f'{u} → {v} (MW)  limite teórico da divisa: {fmt(cuv)} ({u}→{v}) / {fmt(cvu)} ({v}→{u})'
+        painel(ax, curva(sg * F[q]), COR_FLUXO, cuv, cvu, tit)
+        z = SM.get(q, [None])[0]
+        if z is not None:
+            l_mais = lim_max(z['lim_ab'] if sg > 0 else z['lim_ba'])
+            l_menos = lim_max(z['lim_ba'] if sg > 0 else z['lim_ab'])
+            ax.plot(PCT_PERM, curva(sg * z['fl']), color=COR_SOMA, linewidth=1.6, marker='s', markersize=2.5)
+            if l_mais is not None:
+                ax.axhline(l_mais, color=COR_SOMA, linestyle=':', linewidth=1.6)
+            if l_menos is not None:
+                ax.axhline(-l_menos, color=COR_SOMA, linestyle=':', linewidth=1.6)
+            ax.set_title(tit + f'\nsoma "{z["nome"]}": {z["n_div"]} circuitos desta divisa, {z["n_soma"]} no total; '
+                         'limite ' + (f'{u}→{v} {fmt(l_mais)}' if l_mais is not None else f'{u}→{v} sem limite') +
+                         (f' / {v}→{u} {fmt(l_menos)}' if l_menos is not None else ''), fontsize=8.3, loc='left')
+    for ax in axs[n:]:
+        ax.set_visible(False)
+    for ax in axs[:n]:
+        ax.set_xlabel('% do tempo em que o fluxo é superado', fontsize=8)
+    fig.legend(handles=[Line2D([], [], color=COR_FLUXO, linewidth=2.2, marker='o', markersize=3,
+                               label='fluxo líquido real pela divisa (soma dos circuitos que a cruzam)'),
+                        Line2D([], [], color=COR_LIM, linestyle='--',
+                               label='limite teórico entre os estados (soma dos Ratings da divisa)'),
+                        Line2D([], [], color=COR_SOMA, linewidth=1.6, marker='s', markersize=2.5,
+                               label='fluxo da soma de circuitos (restrição entre regiões) com mais circuitos da divisa'),
+                        Line2D([], [], color=COR_SOMA, linestyle=':', linewidth=1.6,
+                               label='limite dessa soma (maior valor do ano; varia por mês e patamar)')],
+               loc='lower center', ncol=2, fontsize=8.5, frameon=False)
+    fig.suptitle(f'{u}: curvas de permanência dos fluxos — todas as horas x cenários do ano, de 5% em 5%, do maior '
+                 f'para o menor (positivo = sai de {u})', fontsize=11)
+    fig.tight_layout(rect=(0, 0.05, 1, 0.97))
+    fig.savefig(os.path.join(pasta, f'{u}_permanencia.png'), dpi=110)
+    plt.close(fig)
 
 
 # ----------------------------------------------------------------------------
