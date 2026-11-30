@@ -423,6 +423,33 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
                                  (na linha do SIN, a exportação líquida total do estado)
    Opções: --tolerancia 1 ($/MWh), --sem-fluxo.
 
+SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
+   Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários
+   GB), a carga por barra (demxba) e o vertimento (vergnd, envetu). Saídas em
+   resultados_uf\sensibilidade_cmo.
+   (1) Refaz a classificação gargalo x excesso da etapa 6 trocando a referência do SIN:
+         etapa 6:  CMO do SIN = MEDIANA do CMO de todas as barras CA;
+         aqui:     CMO do SIN = média do CMO das barras CA PONDERADA PELA CARGA de cada barra
+                   (demxba), hora a hora e cenário a cenário: o "preço onde está o consumo".
+       Gargalo = CMO da barra da usina mais de 1 $/MWh abaixo da referência. Compara, por estado e
+       para o Brasil, quanto do vertimento é gargalo com cada referência.
+   (2) CMO de cada estado (mediana das suas barras, como na etapa 6) e do SIN por hora do dia, com
+       três médias: simples (todas as horas); ponderada pela carga do estado (preço médio da energia
+       consumida); ponderada pelo vertimento do estado (preço quando o estado verteu, como nos
+       gráficos das etapas 6, 7 e 9). Também o CMO do SIN nos momentos em que o estado verteu.
+   Saídas:
+     classificacao_comparada_uf.csv     por estado e BR: vertimento, gargalo e % com cada referência,
+                                        diferença em pontos percentuais, quanto é gargalo nas duas,
+                                        só pela mediana e só pela ponderada
+     classificacao_comparada_mensal.csv o mesmo, mês a mês
+     classificacao_comparada.png        % de gargalo por estado com cada referência
+     referencia_sin_comparada.csv/.png  CMO do SIN pela mediana e ponderado pela carga, por hora do dia,
+                                        e a diferença hora a hora (caixas dos cenários)
+     cmo_ponderacoes.csv                CMO de cada estado e do SIN por hora do dia e no ano: simples,
+                                        ponderado pela carga, ponderado pelo vertimento
+     cmo_ponderacoes_estados.png        SIN e os 15 estados de maior vertimento, as três médias
+   Opção --tolerancia 1 ($/MWh). Barras com carga negativa no demxba entram com carga zero.
+
 SIN COMPLETO
    Além de estados e subsistemas, as etapas também geram o SIN completo (tudo somado):
      etapa 1:  gergnd_sin_horario.csv, vergnd_sin_horario.csv, businj_sin_horario.csv
