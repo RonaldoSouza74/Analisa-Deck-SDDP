@@ -240,7 +240,7 @@ ano = 2030; para outro ano, os estágios dependem do início da rodada (rodada i
   - Etapa 12 (somas de circuitos) testada com os .bin reais da rodada 2030 antiga e com dados sintéticos;
     falta rodar no deck PDE 2036 com 100 cenários e interpretar (horas no limite × vertimento do lado preso;
     horas "acima do limite" com cmgsuc = 0). Possível: incluir a etapa 12 nas apresentações (não feito).
-  - Versões anteriores dos zips ficam em `downloads/versoes_anteriores/vNN/` (pedido do usuário: não
+  - Versões anteriores dos zips ficam em `downloads/versoes_anteriores/vNN/` (v12, v13, v13_1; tags git com os mesmos nomes + v14) (pedido do usuário: não
     apagar versões); pacotes locais em pastas `C:\Estudo Curtailment\agregacao_uf_vNN`.
   - Sensibilidade do CMO (mediana × ponderado pela carga) implementada em 29/11/2026; falta rodar com
     dados reais.
