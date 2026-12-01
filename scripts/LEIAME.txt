@@ -39,6 +39,14 @@ Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
 
 
+CASO NA REDE OU MUITO GRANDE: copiar_caso_local.bat
+   Lido pela rede (ex.: \\C4N01\...), cada etapa fica várias vezes mais lenta. Este .bat copia
+   para o disco local só o que os programas usam: o deck, os .hdr e a pasta resultados_uf
+   (sem .bin) e só os .bin lidos pelos programas: vergnd, businj, cmgbus, acline_flow,
+   transformer_flow, interc, envetu, gerhid, gerter, demxba, cmgsuc, cmglnk, sumcir, lscsup,
+   lscinf, dclink, gerbat, batstg, batstgi (gergnd só se a etapa 1 ainda não foi feita). Com 100 cenários são cerca de
+   200 GB, em vez da pasta inteira. Depois rode o rodar_tudo.bat com a pasta local.
+
 ETAPAS SEPARADAS (se quiser rodar só uma)
 -----------------------------------------
 1. rodar_agregacao.bat  -> agrega_saidas_uf.py
