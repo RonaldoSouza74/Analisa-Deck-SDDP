@@ -12,8 +12,14 @@ echo.
 echo Cole o caminho da pasta do caso SDDP (onde estao os hrload??.dat) e tecle Enter:
 set /p CASO=Pasta do caso: 
 set CASO=%CASO:"=%
+echo.
+echo Ano a analisar (Enter = 2030):
+set ANO=
+set /p ANO=Ano: 
+if not "%ANO%"=="" for /f "tokens=1 delims=-,; " %%a in ("%ANO%") do set ANO=%%a
+if "%ANO%"=="" set ANO=2030
 
-python analise_semana_carga.py "%PASTA%" --caso "%CASO%"
+python analise_semana_carga.py "%PASTA%" --caso "%CASO%" --ano %ANO%
 if errorlevel 1 (
     echo.
     echo Algo deu errado. Copie as mensagens acima e envie para analise.
