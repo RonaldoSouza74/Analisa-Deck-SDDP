@@ -11,7 +11,8 @@ set /p PASTA=Pasta:
 set PASTA=%PASTA:"=%
 echo.
 echo Estagios: digite so os DOIS numeros separados por espaco.
-echo   Exemplo: 2 13   (estagios 2 a 13 = jan a dez de 2030).  Enter = todos os estagios.
+echo   Rodada que comeca em dez do ano anterior: 2 13 = jan a dez. Rodada que comeca em jan: 1 12.
+echo   Enter = todos os estagios.
 set EST=
 set E1=
 set E2=

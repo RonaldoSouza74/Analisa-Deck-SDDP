@@ -25,8 +25,13 @@ JEITO MAIS SIMPLES: RODAR TUDO DE UMA VEZ
 -----------------------------------------
 Dê dois cliques em  rodar_tudo.bat  e responda:
   1. Pasta do caso SDDP (ex.: C:\Estudo Curtailment SDDP\estudo_perdas_2025)
-  2. Estágios para os gráficos por estado (ex.: 2 13 = jan a dez de 2030; Enter = todos)
+  2. Estágios para os gráficos por estado: deixe em branco (só Enter) para usar os 12 meses
+     do ano da pergunta 3 (recomendado). Se digitar: rodada que começa em dez do ano anterior
+     = 2 13; rodada que começa em jan do próprio ano = 1 12.
   3. Ano (Enter = 2030)
+  4. Começar a partir de qual etapa (Enter = 1, roda tudo). Se uma rodada parou no meio (falta
+     de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
+     comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
 
 Ele roda as 13 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt

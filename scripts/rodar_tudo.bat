@@ -32,8 +32,10 @@ set LOG=%RES%\log_rodar_tudo.txt
 >> "%LOG%" echo Pasta do caso: %CASO%
 
 echo.
-echo Estagios para os graficos por estado: digite so os DOIS numeros separados por espaco.
-echo   Exemplo: 2 13   (estagios 2 a 13 = jan a dez de 2030).  Enter = todos os estagios.
+echo Estagios para os graficos por estado (etapa 3).
+echo   RECOMENDADO: so Enter = usa os 12 meses do ano informado na proxima pergunta.
+echo   Ou digite os DOIS numeros: rodada que comeca em dez do ano anterior = 2 13;
+echo   rodada que comeca em janeiro do proprio ano = 1 12.
 set EST=
 set E1=
 set E2=
@@ -53,25 +55,33 @@ if not "%ANO%"=="" for /f "tokens=1 delims=-,; " %%a in ("%ANO%") do set ANO=%%a
 if "%ANO%"=="" set ANO=2030
 
 echo.
-echo A etapa 1 (agregacao dos .bin) ja foi feita para este caso?
-echo   Digite S para pular a etapa 1, ou so Enter para rodar tudo:
-set PULAR=
-set /p PULAR=Pular etapa 1 (S/Enter): 
+echo Comecar a partir de qual etapa? (1 a 13)
+echo   Enter = 1 (roda tudo). Use outro numero para continuar uma rodada que parou no meio:
+echo   as etapas anteriores nao sao refeitas (os resultados delas ja estao em resultados_uf).
+echo   S = pular so a etapa 1 (o mesmo que 2).
+set INICIO=
+set /p INICIO=Comecar na etapa: 
+if /i "%INICIO%"=="S" set INICIO=2
+if "%INICIO%"=="" set INICIO=1
+set /a INICIO=%INICIO% 2> nul
+if %INICIO% LSS 1 set INICIO=1
+if %INICIO% GTR 13 set INICIO=1
 
 echo.
 echo Pasta do caso: %CASO%
-if defined EST (echo Estagios: %EST%) else (echo Estagios: todos)
+if defined EST (echo Estagios: %EST%) else (echo Estagios: os 12 meses de %ANO%)
 echo Ano: %ANO%
->> "%LOG%" echo Estagios: %EST%  Ano: %ANO%  Pular etapa 1: %PULAR%
+echo Comecando na etapa: %INICIO%
+>> "%LOG%" echo Estagios: %EST%  Ano: %ANO%  Comecando na etapa: %INICIO%
 
-if /i not "%PULAR%"=="S" goto etapa1
+if %INICIO%==1 goto etapa1
 rem so pula a etapa 1 se os resultados dela estiverem mesmo na pasta resultados_uf
-if exist "%RES%\vergnd_uf_horario.csv" goto etapa2
+if exist "%RES%\vergnd_uf_horario.csv" goto etapa%INICIO%
 echo.
-echo AVISO: voce pediu para pular a etapa 1, mas nao achei os resultados dela em
+echo AVISO: voce pediu para comecar na etapa %INICIO%, mas nao achei os resultados da etapa 1 em
 echo   %RES%
 echo   (vergnd_uf_horario.csv, gergnd_uf_horario.csv, businj_uf_horario.csv).
-echo   A etapa 1 sera feita agora.
+echo   A rodada vai comecar pela etapa 1.
 :etapa1
 echo.
 call :msg "===== [1/13] Agregando as saidas do SDDP por estado ====="
@@ -84,51 +94,60 @@ call :msg "===== [2/13] Limites de exportacao/importacao por estado ====="
 python com_log.py "%LOG%" limites_uf.py "%CASO%" "%~dp0." "%RES%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa3
 echo.
 call :msg "===== [3/13] Graficos por estado ====="
 if not defined EST goto sem_estagios
 python com_log.py "%LOG%" graficos_uf.py "%RES%" --estagios %EST%
 goto depois_graficos
 :sem_estagios
-python com_log.py "%LOG%" graficos_uf.py "%RES%"
+python com_log.py "%LOG%" graficos_uf.py "%RES%" --ano %ANO%
 :depois_graficos
 if errorlevel 1 goto erro
 
+:etapa4
 echo.
 call :msg "===== [4/13] Dias uteis x fins de semana ====="
 python com_log.py "%LOG%" analise_semana_carga.py "%RES%" --caso "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa5
 echo.
 call :msg "===== [5/13] Margem de escoamento das barras ====="
 python com_log.py "%LOG%" margem_barras.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa6
 echo.
 call :msg "===== [6/13] Vertimento por gargalo x excesso no sistema (custo marginal) ====="
 python com_log.py "%LOG%" gargalo_cmo.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa7
 echo.
 call :msg "===== [7/13] Linhas e transformadores no limite (fluxos) e graficos horarios por estado ====="
 python com_log.py "%LOG%" gargalo_linhas.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa8
 echo.
 call :msg "===== [8/13] Relacao: vertimento x injecao x CMO x fluxo e limite fisico das linhas ====="
 python com_log.py "%LOG%" relacao_gargalo.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa9
 echo.
 call :msg "===== [9/13] Vertimento por gargalo entre subsistemas x excesso (CMO dos subsistemas) ====="
 python com_log.py "%LOG%" gargalo_subsistema.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa10
 echo.
 call :msg "===== [10/13] Balanco por estado, por subsistema e do SIN nas horas de vertimento ====="
 python com_log.py "%LOG%" balanco_uf.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa11
 echo.
 if not exist "%CASO%\gerbat.hdr" goto sem_baterias
 call :msg "===== [11/13] Baterias: carga, descarga e vertimento absorvido ====="
@@ -139,11 +158,13 @@ goto fim_baterias
 call :msg "===== [11/13] Baterias: gerbat.hdr nao encontrado na pasta do caso, etapa pulada ====="
 :fim_baterias
 
+:etapa12
 echo.
 call :msg "===== [12/13] Somas de circuitos: limites, horas no limite e permanencia ====="
 python com_log.py "%LOG%" somas_circuitos.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
+:etapa13
 echo.
 call :msg "===== [13/13] Estado x vizinhos: diferenca de CMO e fluxo real em cada divisa ====="
 python com_log.py "%LOG%" estados_vizinhos.py "%CASO%" --ano %ANO%

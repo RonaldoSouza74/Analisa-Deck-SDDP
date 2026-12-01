@@ -584,12 +584,33 @@ def vertimento_uf_usina_x_barra(pasta, saida, tabelas):
     return nome_arq
 
 
+def _selecao(d, a):
+    """Linhas do período escolhido: estágios (--estagios I F) ou os meses do ano (--ano)."""
+    if a.estagios:
+        return (d['estagio'] >= a.estagios[0]) & (d['estagio'] <= a.estagios[1])
+    m0 = d['mes_ini'] - 1 + d['estagio'] - 1
+    return d['ano_ini'] + m0 // 12 == a.ano
+
+
+def _avisa_periodo(d, a):
+    """Mostra os meses usados e avisa se o período não é um ano inteiro."""
+    est = sorted(set(d['estagio'].tolist()))
+    meses = [rotulo_estagio(d, e) for e in est]
+    print(f'Período dos gráficos: estágios {est[0]} a {est[-1]} = {meses[0]} a {meses[-1]} ({len(est)} meses)')
+    anos = {m.split('/')[1] for m in meses}
+    if len(est) != 12 or len(anos) > 1:
+        print('  AVISO: o período não é um ano inteiro (jan a dez). Para usar só um ano, deixe os estágios em '
+              'branco e informe o ano.')
+
+
 def main():
     p = argparse.ArgumentParser(description='Box plots por UF das saídas do SDDP.')
     p.add_argument('pasta', help='pasta resultados_uf com os *_uf_horario.csv')
     p.add_argument('--saida', help='pasta dos gráficos (padrão: <pasta>\\graficos)')
     p.add_argument('--estagios', nargs='+', metavar='N',
                    help='estágio inicial e final (ex.: 2 13); textos extras são ignorados')
+    p.add_argument('--ano', type=int,
+                   help='usa só os meses deste ano (no lugar de --estagios; ex.: 2026)')
     p.add_argument('--limites', help='limites_uf.csv gerado por limites_uf.py (padrão: procura na pasta)')
     p.add_argument('--tabelas', default=pasta_base(),
                    help='pasta com usinas_renovaveis_uf.csv (padrão: pasta deste script)')
@@ -609,12 +630,15 @@ def main():
         if os.path.exists(arq):
             print(f'Lendo {arq} ...')
             d = ler_horario(arq)
-            if a.estagios:
-                m = (d['estagio'] >= a.estagios[0]) & (d['estagio'] <= a.estagios[1])
+            if a.estagios or a.ano:
+                m = _selecao(d, a)
                 if not m.any():
-                    sys.exit(f'ERRO: nenhum dado dos estágios {a.estagios} em {arq}')
+                    sys.exit('ERRO: nenhum dado ' + (f'dos estágios {a.estagios}' if a.estagios else f'do ano {a.ano}')
+                             + f' em {arq}')
                 d = {k: (x[m] if isinstance(x, np.ndarray) else x) for k, x in d.items()}
             dados[v] = d
+    if dados:
+        _avisa_periodo(next(iter(dados.values())), a)
     if not dados:
         sys.exit(f'ERRO: nenhum *_uf_horario.csv (vergnd, gergnd, businj) encontrado em {a.pasta}.\n'
                  f'Esses arquivos são gerados pela etapa 1 (agrega_saidas_uf.py / rodar_agregacao.bat). Rode a '
@@ -652,8 +676,8 @@ def main():
         arq = os.path.join(a.pasta, f'{v}_subsistema_horario.csv')
         if os.path.exists(arq):
             d = ler_horario(arq)
-            if a.estagios:
-                m = (d['estagio'] >= a.estagios[0]) & (d['estagio'] <= a.estagios[1])
+            if a.estagios or a.ano:
+                m = _selecao(d, a)
                 d = {k: (x[m] if isinstance(x, np.ndarray) else x) for k, x in d.items()}
             dados_s[v] = d
     if 'vergnd' not in dados_s:
@@ -676,8 +700,8 @@ def main():
         arq = os.path.join(a.pasta, f'{v}_sin_horario.csv')
         if os.path.exists(arq):
             d = ler_horario(arq)
-            if a.estagios:
-                m = (d['estagio'] >= a.estagios[0]) & (d['estagio'] <= a.estagios[1])
+            if a.estagios or a.ano:
+                m = _selecao(d, a)
                 d = {k: (x[m] if isinstance(x, np.ndarray) else x) for k, x in d.items()}
             dados_sin[v] = d
     if not dados_sin:

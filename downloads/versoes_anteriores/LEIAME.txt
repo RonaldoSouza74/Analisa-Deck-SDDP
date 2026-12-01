@@ -6,6 +6,8 @@ Aqui ficam as versoes anteriores, sem apagar nenhuma:
   v12    (commit 3394af5, 28/11/2026)  etapa 12: somas de circuitos
   v13    (commit 13e2218, 29/11/2026)  + etapa 13: estado x vizinhos (diferenca de CMO e fluxo por divisa)
   v13_1  (commit 1392ff3, 29/11/2026)  + etapa 13: divisas x somas de circuitos e permanencia 5% a 100%
-  atual  v14 (commit fc536f2, 29/11/2026) + sensibilidade do CMO (mediana x ponderado pela demanda)
+  v14    (commit fc536f2, 29/11/2026)  + sensibilidade do CMO (mediana x ponderado pela demanda)
+  atual  v14_1 (01/12/2026) + rodar_tudo comeca em qualquer etapa; etapa 3 usa o ano quando os
+         estagios ficam em branco
 
-Cada versao tambem tem uma etiqueta (tag) no GitHub com o mesmo nome (v12, v13, v13_1, v14).
+Cada versao tambem tem uma etiqueta (tag) no GitHub com o mesmo nome (v12, v13, v13_1, v14, v14_1).

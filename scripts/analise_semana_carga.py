@@ -34,6 +34,7 @@ import collections
 import glob
 import os
 import sys
+import warnings
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from graficos_uf import ler_horario, ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa
@@ -167,7 +168,9 @@ def grafico_diario(nome, j, v, X, C, tipos, saida):
     if energia:
         diario = np.nansum(Xe, axis=3) / 1000          # [cen, mês, dia] GWh/dia
     else:
-        diario = np.nanmean(Xe, axis=3)                # MW médio
+        with warnings.catch_warnings():                # dias que não existem no mês (ex.: 30/fev) ficam vazios
+            warnings.simplefilter('ignore', RuntimeWarning)
+            diario = np.nanmean(Xe, axis=3)            # MW médio
     fig, axs = plt.subplots(4, 3, figsize=(20, 17))
     linhas = []
     vmin_glob = np.nanmin(diario[:, 1:13]) if not energia else 0
