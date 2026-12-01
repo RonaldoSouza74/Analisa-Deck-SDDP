@@ -30,7 +30,8 @@ set DEST=%DEST:"=%
 echo.
 set ARQS=gergnd.bin vergnd.bin businj.bin bus_inj.bin cmgbus.bin acline_flow.bin transformer_flow.bin interc.bin envetu.bin gerhid.bin gerter.bin demxba.bin cmgsuc.bin cmglnk.bin sumcir.bin lscsup.bin lscinf.bin dclink.bin gerbat.bin batstg.bin batstgi.bin bus_losses.bin
 echo Conferindo o espaco livre no disco de destino...
-powershell -NoProfile -Command "$o='%ORIG%'; $d='%DEST%'; $n='gergnd.bin','vergnd.bin','businj.bin','bus_inj.bin','cmgbus.bin','acline_flow.bin','transformer_flow.bin','interc.bin','envetu.bin','gerhid.bin','gerter.bin','demxba.bin','cmgsuc.bin','cmglnk.bin','sumcir.bin','lscsup.bin','lscinf.bin','dclink.bin','gerbat.bin','batstg.bin','batstgi.bin','bus_losses.bin'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $prec=0; $reuso=0; $ok=0; foreach($x in $n){$f=Join-Path $o $x; if(-not (Test-Path $f)){continue}; $a=Get-Item $f; $g=Join-Path $d $x; if(Test-Path $g){$b=Get-Item $g; if($b.Length -eq $a.Length -and $b.LastWriteTime -eq $a.LastWriteTime){$ok+=$a.Length; continue}; $reuso+=$b.Length}; $prec+=$a.Length}; $folga=15GB; $livre=([System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot((Resolve-Path $d).Path))).AvailableFreeSpace + $reuso; Write-Host ('  .bin a copiar: {0:N0} GB (ja copiados por inteiro: {1:N0} GB) + 15 GB de folga para o deck e os resultados' -f ($prec/1GB),($ok/1GB)); Write-Host ('  livre no disco de destino: {0:N0} GB (contando os arquivos incompletos, que serao substituidos)' -f ($livre/1GB)); if(($prec+$folga) -gt $livre){Write-Host ('  FALTAM cerca de {0:N0} GB.' -f (($prec+$folga-$livre)/1GB)); exit 1} else {exit 0}"
+powershell -NoProfile -Command "$o='%ORIG%'; $d='%DEST%'; $n='gergnd.bin','vergnd.bin','businj.bin','bus_inj.bin','cmgbus.bin','acline_flow.bin','transformer_flow.bin','interc.bin','envetu.bin','gerhid.bin','gerter.bin','demxba.bin','cmgsuc.bin','cmglnk.bin','sumcir.bin','lscsup.bin','lscinf.bin','dclink.bin','gerbat.bin','batstg.bin','batstgi.bin','bus_losses.bin'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $prec=0; $reuso=0; $ok=0; $maior=0; foreach($x in $n){$f=Join-Path $o $x; if(-not (Test-Path $f)){continue}; $a=Get-Item $f; if($a.Length -gt $maior){$maior=$a.Length}; $g=Join-Path $d $x; if(Test-Path $g){$b=Get-Item $g; if($b.Length -eq $a.Length -and $b.LastWriteTime -eq $a.LastWriteTime){$ok+=$a.Length; continue}; $reuso+=$b.Length}; $prec+=$a.Length}; $folga=15GB; $drv=[System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot((Resolve-Path $d).Path)); $livre=$drv.AvailableFreeSpace + $reuso; Write-Host ('  disco de destino: {0}  formato: {1}' -f $drv.Name,$drv.DriveFormat); if($drv.DriveFormat -eq 'FAT32' -and $maior -ge 4GB){Write-Host ('  O disco esta em FAT32, que nao aceita arquivos maiores que 4 GB (o maior .bin tem {0:N0} GB).' -f ($maior/1GB)); exit 2}; Write-Host ('  .bin a copiar: {0:N0} GB (ja copiados por inteiro: {1:N0} GB) + 15 GB de folga para o deck e os resultados' -f ($prec/1GB),($ok/1GB)); Write-Host ('  livre no disco de destino: {0:N0} GB (contando os arquivos incompletos, que serao substituidos)' -f ($livre/1GB)); if(($prec+$folga) -gt $livre){Write-Host ('  FALTAM cerca de {0:N0} GB.' -f (($prec+$folga-$livre)/1GB)); exit 1} else {exit 0}"
+if errorlevel 2 goto fat32
 if errorlevel 1 goto sem_espaco
 echo   Espaco suficiente.
 echo.
@@ -51,6 +52,18 @@ echo ============================================================
 echo.
 pause
 exit /b 0
+
+:fat32
+echo.
+echo O disco de destino esta formatado em FAT32: ele nao aceita arquivos maiores que 4 GB, e o
+echo Windows mostra isso como "Espaco insuficiente no disco" mesmo com espaco livre.
+echo   - escolha outro disco de destino formatado em NTFS (ex.: C:\ ou D:\), ou
+echo   - converta o disco para NTFS sem apagar os dados: abra o Prompt de Comando como
+echo     administrador e rode  convert E: /fs:ntfs  (troque E: pela letra do disco).
+echo Nada foi copiado nesta tentativa.
+echo.
+pause
+exit /b 1
 
 :sem_espaco
 echo.
