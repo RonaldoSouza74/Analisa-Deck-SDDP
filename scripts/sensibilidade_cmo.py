@@ -21,6 +21,7 @@ Não altera a etapa 6 (gargalo_cmo.py); grava em resultados_uf\\sensibilidade_cm
 
 Uso:
   python sensibilidade_cmo.py "<pasta do caso>" [--ano 2030] [--tolerancia 1]
+  python sensibilidade_cmo.py "<pasta do caso>" --so-graficos    (só refaz os gráficos a partir dos CSVs)
 Precisa: cmgbus, demxba, vergnd (e, se houver, envetu) .hdr/.bin na pasta do caso e as tabelas
 barras_uf.csv, usinas_renovaveis_uf.csv e conexoes_usinas_uf.csv (mesmas da etapa 6).
 """
@@ -51,10 +52,15 @@ def main():
     p.add_argument('--tolerancia', type=float, default=1.0)
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
+    p.add_argument('--so-graficos', action='store_true',
+                   help='só refaz os gráficos a partir dos CSVs já gravados (não lê os .bin)')
     a = p.parse_args()
     saida = a.saida or os.path.join(a.caso, 'resultados_uf', 'sensibilidade_cmo')
     os.makedirs(saida, exist_ok=True)
     tol = a.tolerancia
+    if a.so_graficos:
+        graficos(saida, tol)
+        return
 
     print('Abrindo as saídas do SDDP...')
     cmg = abrir(a.caso, 'cmgbus')
@@ -243,35 +249,63 @@ def main():
     print('(2) cmo_ponderacoes.csv')
 
     # --- gráficos -----------------------------------------------------------------------------------
-    figura_classificacao(cls, ufs, n_cen, saida, tol)
-    figura_referencia(dif, ref_med_all, ref_dem_all, hd_all, saida, n_cen)
-    figura_ponderacoes(rot_all, simples, p_dem, p_vert, p_rv, s_v, saida)
+    graficos(saida, tol)
     print(f'Concluído em {time.time() - t0:.0f} s. Resultados em: {saida}')
 
 
-def figura_classificacao(cls, ufs, n_cen, saida, tol):
-    fs = list(cls)
+def _ler(saida, nome):
+    arq = os.path.join(saida, nome)
+    if not os.path.exists(arq):
+        sys.exit(f'ERRO: não achei {arq}. Rode a sensibilidade completa (sem --so-graficos).')
+    with open(arq, encoding='utf-8-sig', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def _num(x):
+    try:
+        v = float(x)
+        return v if np.isfinite(v) else np.nan
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def graficos(saida, tol):
+    """Os três gráficos, lidos dos CSVs gravados (também serve para refazê-los sem ler os .bin)."""
+    cls = _ler(saida, 'classificacao_comparada_uf.csv')
+    ref = _ler(saida, 'referencia_sin_comparada.csv')
+    pond = _ler(saida, 'cmo_ponderacoes.csv')
+    figura_classificacao(cls, saida, tol)
+    figura_referencia(ref, saida, tol)
+    figura_ponderacoes(pond, cls, saida)
+    print('Gráficos: classificacao_comparada.png, referencia_sin_comparada.png, cmo_ponderacoes_estados.png')
+
+
+def figura_classificacao(cls, saida, tol):
+    fs = [f_ for f_ in NOMES_F.values() if any(r['fonte'] == f_ and _num(r['vertimento_GWh']) > 1e-3 for r in cls)]
+    if not fs:
+        print('  AVISO: sem vertimento no ano: classificacao_comparada.png não gerado')
+        return
     fig, axs = plt.subplots(1, len(fs), figsize=(7.5 * len(fs), 9), squeeze=False)
     for ax, f_ in zip(axs[0], fs):
-        X = cls[f_] / n_cen / 1000
-        lst = [(u, X[i]) for i, u in enumerate(ufs) if X[i, 0] > 1e-3]
-        lst.sort(key=lambda t: -t[1][0])
-        lst = [('BR', X.sum(axis=0))] + lst
-        y = np.arange(len(lst))[::-1]
-        pm = [100 * x[1] / x[0] for _, x in lst]
-        pdm = [100 * x[2] / x[0] for _, x in lst]
+        rs = [r for r in cls if r['fonte'] == f_ and _num(r['vertimento_GWh']) > 1e-3]
+        br = [r for r in rs if r['uf'] == 'BR']
+        rs = br + sorted([r for r in rs if r['uf'] != 'BR'], key=lambda r: -_num(r['vertimento_GWh']))
+        y = np.arange(len(rs))[::-1]
+        pm = np.nan_to_num([_num(r['pct_gargalo_ref_mediana']) for r in rs])
+        pdm = np.nan_to_num([_num(r['pct_gargalo_ref_ponderada_demanda']) for r in rs])
         ax.barh(y + 0.2, pm, height=0.38, color=COR_MED, label='referência = mediana das barras do SIN (etapa 6)')
         ax.barh(y - 0.2, pdm, height=0.38, color=COR_DEM, label='referência = CMO do SIN ponderado pela demanda')
         for yy, a_, b_ in zip(y, pm, pdm):
-            ax.text(max(a_, b_) + 0.5, yy, f'{a_:.1f} → {b_:.1f}', va='center', fontsize=7, color=TEXTO2)
+            ax.text(max(a_, b_) + 0.5, yy, f'{a_:.1f} → {b_:.1f}'.replace('.', ','), va='center', fontsize=7,
+                    color=TEXTO2)
         ax.set_yticks(y)
-        ax.set_yticklabels([f'{u} ({x[0]:,.0f} GWh)'.replace(',', '.') for u, x in lst], fontsize=8)
+        ax.set_yticklabels([f'{r["uf"]} ({_num(r["vertimento_GWh"]):,.0f} GWh)'.replace(',', '.') for r in rs],
+                           fontsize=8)
         ax.grid(axis='x', color=GRADE, linewidth=0.6)
         ax.set_xlabel('% do vertimento classificado como gargalo')
-        ax.set_title(f'Vertimento {NOMES_F[f_].replace("_", " ")}: % por gargalo com cada referência', fontsize=10,
-                     loc='left')
+        ax.set_title(f'Vertimento {f_.replace("_", " ")}: % por gargalo com cada referência', fontsize=10, loc='left')
         ax.legend(loc='lower right', fontsize=8, frameon=False)
-        ax.set_xlim(0, max(max(pm + pdm) * 1.25, 5))
+        ax.set_xlim(0, max(float(np.max(np.concatenate([pm, pdm]))) * 1.25, 5))
     fig.suptitle(f'Sensibilidade: gargalo = CMO da barra da usina mais de {tol:g} $/MWh abaixo da referência do SIN',
                  fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.96))
@@ -279,26 +313,35 @@ def figura_classificacao(cls, ufs, n_cen, saida, tol):
     plt.close(fig)
 
 
-def figura_referencia(dif, ref_med, ref_dem, hd, saida, n_cen):
+def figura_referencia(ref, saida, tol):
+    rs = sorted([r for r in ref if r['hora'] != 'ano'], key=lambda r: int(r['hora']))
+    horas = np.array([int(r['hora']) for r in rs])
+    g = lambda c: np.array([_num(r[c]) for r in rs])
     fig, axs = plt.subplots(2, 1, figsize=(13, 8.5))
-    horas = np.arange(1, 25)
     ax = axs[0]
-    ax.plot(horas, [ref_med[hd == h].mean() for h in range(24)], color=COR_MED, linewidth=2.2, marker='o',
-            markersize=3.5, label='mediana das barras (etapa 6)')
-    ax.plot(horas, [ref_dem[hd == h].mean() for h in range(24)], color=COR_DEM, linewidth=2.2, marker='s',
-            markersize=3.5, linestyle='--', label='ponderado pela demanda das barras')
-    ax.set_title('CMO do SIN por hora do dia ($/MWh) — média de todos os dias e cenários', loc='left', fontsize=10)
+    ax.plot(horas, g('cmo_sin_mediana_medio'), color=COR_MED, linewidth=2.2, marker='o', markersize=3.5,
+            label='mediana das barras (etapa 6)')
+    ax.plot(horas, g('cmo_sin_ponderado_demanda_medio'), color=COR_DEM, linewidth=2.2, marker='s', markersize=3.5,
+            linestyle='--', label='ponderado pela demanda das barras')
+    ax.set_title('CMO do SIN por hora do dia ($/MWh): média de todos os dias e cenários', loc='left', fontsize=10)
     ax.legend(fontsize=8.5, frameon=False)
     ax = axs[1]
-    dados = [dif[hd == h] for h in range(24)]
-    ax.boxplot(dados, positions=horas, widths=0.6, whis=(5, 95), showfliers=False, showmeans=True, patch_artist=True,
-               manage_ticks=False, boxprops=dict(facecolor=COR_DEM + '55', edgecolor=COR_DEM, linewidth=0.9),
-               whiskerprops=dict(color=COR_DEM, linewidth=0.9), capprops=dict(color=COR_DEM, linewidth=0.9),
-               medianprops=dict(color=TEXTO, linewidth=1.3),
-               meanprops=dict(marker='D', markersize=3, markerfacecolor=TEXTO, markeredgecolor=FUNDO))
+    p5, p50, p95, med = g('diferenca_p5'), g('diferenca_p50'), g('diferenca_p95'), g('diferenca_media')
+    ax.vlines(horas, p5, p95, color=COR_DEM, linewidth=5, alpha=0.35, label='faixa de 5% a 95% das horas')
+    ax.plot(horas, p50, linestyle='none', marker='_', markersize=14, color=TEXTO, label='mediana')
+    ax.plot(horas, med, linestyle='none', marker='D', markersize=4, color=TEXTO, markerfacecolor=FUNDO, label='média')
     ax.axhline(0, color=TEXTO2, linewidth=0.8)
-    ax.set_title(f'Diferença hora a hora: ponderado pela demanda − mediana ($/MWh); caixas = {n_cen} cenários x dias '
-                 '(25-75%), bigodes 5-95%, losango = média', loc='left', fontsize=10)
+    ax2 = ax.twinx()
+    ax2.plot(horas, g('pct_horas_diferenca_maior_que_tolerancia'), color=COR_VERT, linewidth=1.5, marker='.',
+             label=f'% das horas com diferença maior que {tol:g} $/MWh (eixo da direita)')
+    ax2.set_ylim(0, 105)
+    ax2.set_ylabel('% das horas')
+    ax2.spines['right'].set_visible(True)
+    h1, l1 = ax.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    ax.legend(h1 + h2, l1 + l2, fontsize=8, frameon=True, facecolor=FUNDO, edgecolor=GRADE, loc='best')
+    ax.set_title('Diferença hora a hora: ponderado pela demanda − mediana ($/MWh), todos os dias e cenários',
+                 loc='left', fontsize=10)
     for ax in axs:
         ax.set_xticks(horas)
         ax.set_xlim(0.3, 24.7)
@@ -310,23 +353,32 @@ def figura_referencia(dif, ref_med, ref_dem, hd, saida, n_cen):
     plt.close(fig)
 
 
-def figura_ponderacoes(rot_all, simples, p_dem, p_vert, p_rv, s_v, saida):
-    """SIN e os estados com vertimento (os 15 de maior vertimento): CMO por hora do dia com as três ponderações."""
-    vt = s_v.sum(axis=1)
-    est = [i for i in np.argsort(-vt[:-1]) if vt[i] > 1e-6][:15]
-    lst = [len(rot_all) - 1] + list(est)
+def figura_ponderacoes(pond, cls, saida):
+    """SIN e os estados com vertimento (os 15 de maior vertimento renovável): CMO por hora do dia nas três formas."""
+    vert = {r['uf']: _num(r['vertimento_GWh']) for r in cls if r['fonte'] == NOMES_F['ren'] and r['uf'] != 'BR'}
+    est = [u for u in sorted(vert, key=lambda u: -vert[u]) if vert[u] > 1e-3][:15]
+    lst = ['SIN'] + est
+    por = {}
+    for r in pond:
+        if r['hora'] != 'ano':
+            por.setdefault(r['uf'], []).append(r)
+    lst = [u for u in lst if u in por]
     nc = 4
     nl = int(np.ceil(len(lst) / nc))
     fig, axs = plt.subplots(nl, nc, figsize=(5.2 * nc, 3.2 * nl + 1.2), squeeze=False)
     axs = axs.ravel()
-    horas = np.arange(1, 25)
-    for ax, i in zip(axs, lst):
-        ax.plot(horas, simples[i], color=COR_SIMPLES, linewidth=1.8, marker='o', markersize=2.5)
-        ax.plot(horas, p_dem[i], color=COR_DEM, linewidth=1.8, linestyle='--', marker='s', markersize=2.5)
-        ax.plot(horas, p_vert[i], color=COR_VERT, linewidth=2.2, marker='D', markersize=3)
-        if rot_all[i] != 'SIN':
-            ax.plot(horas, p_rv[i], color=TEXTO, linewidth=1.4, linestyle=':', marker='.', markersize=4)
-        ax.set_title(rot_all[i] if rot_all[i] != 'SIN' else 'SIN (mediana de todas as barras)', loc='left', fontsize=9.5)
+    for ax, u in zip(axs, lst):
+        rs = sorted(por[u], key=lambda r: int(r['hora']))
+        horas = [int(r['hora']) for r in rs]
+        g = lambda c: [_num(r[c]) for r in rs]
+        ax.plot(horas, g('cmo_simples'), color=COR_SIMPLES, linewidth=1.8, marker='o', markersize=2.5)
+        ax.plot(horas, g('cmo_ponderado_demanda'), color=COR_DEM, linewidth=1.8, linestyle='--', marker='s',
+                markersize=2.5)
+        ax.plot(horas, g('cmo_ponderado_vertimento'), color=COR_VERT, linewidth=2.2, marker='D', markersize=3)
+        if u != 'SIN':
+            ax.plot(horas, g('cmo_sin_ponderado_vertimento_do_estado'), color=TEXTO, linewidth=1.4, linestyle=':',
+                    marker='.', markersize=4)
+        ax.set_title(u if u != 'SIN' else 'SIN (mediana de todas as barras)', loc='left', fontsize=9.5)
         ax.set_xticks(range(1, 25, 2))
         ax.set_xlim(0.5, 24.5)
         ax.grid(color=GRADE, linewidth=0.5)

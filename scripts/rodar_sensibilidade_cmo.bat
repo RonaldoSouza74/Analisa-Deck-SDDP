@@ -20,7 +20,16 @@ set /p ANO=Ano:
 if not "%ANO%"=="" for /f "tokens=1 delims=-,; " %%a in ("%ANO%") do set ANO=%%a
 if "%ANO%"=="" set ANO=2030
 
-python sensibilidade_cmo.py "%CASO%" --ano %ANO%
+set OPC=
+if not exist "%CASO%\resultados_uf\sensibilidade_cmo\cmo_ponderacoes.csv" goto rodar
+echo.
+echo Os resultados desta analise ja existem para este caso. Digite S para so refazer os
+echo graficos (um minuto, sem ler os .bin), ou so Enter para refazer tudo:
+set SO=
+set /p SO=So os graficos (S/Enter): 
+if /i "%SO%"=="S" set OPC=--so-graficos
+:rodar
+python sensibilidade_cmo.py "%CASO%" --ano %ANO% %OPC%
 if errorlevel 1 (
     echo.
     echo Algo deu errado. Copie as mensagens acima e envie para analise.
