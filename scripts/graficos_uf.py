@@ -654,8 +654,12 @@ def main():
                                              os.path.join(a.tabelas, 'limites_uf.csv')) if os.path.exists(c)), None)
     limites = ler_limites(arq_lim)
     print('Limites de exportação/importação:', arq_lim if limites else 'não encontrados (gráficos sem as linhas)')
-    ufs = sorted(set(u for d in dados.values() for u in d['ufs']),
-                 key=lambda u: ORDEM_UF.index(u) if u in ORDEM_UF else 99)
+    # só os estados conhecidos: a coluna '??' (usinas/barras sem estado nas tabelas) não vira gráfico
+    ufs = [u for u in ORDEM_UF if any(u in d['ufs'] for d in dados.values())]
+    sem_uf = [v for v, d in dados.items() if '??' in d['ufs'] and np.abs(d['valores'][:, d['ufs'].index('??')]).sum() > 0]
+    if sem_uf:
+        print(f'  AVISO: {", ".join(sem_uf)} tem valores sem estado ("??"): há usinas ou barras do deck que não estão '
+              'nas tabelas barras_uf.csv / usinas_renovaveis_uf.csv. Refaça as tabelas com o rodar_tabelas_uf.bat.')
     for u in ufs:
         figura_estado(u, dados, saida, limites)
     print(f'Gráficos por estado: {len(ufs)} arquivos estado_<UF>.png')
