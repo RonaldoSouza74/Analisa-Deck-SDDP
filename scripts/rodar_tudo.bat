@@ -24,7 +24,11 @@ set CASO=
 set /p CASO=Pasta do caso: 
 set CASO=%CASO:"=%
 set RES=%CASO%\resultados_uf
-if not exist "%RES%" mkdir "%RES%"
+if not exist "%CASO%\" goto sem_pasta
+if not exist "%RES%" mkdir "%RES%" 2> nul
+(echo teste> "%RES%\_teste_escrita.tmp") 2> nul
+if not exist "%RES%\_teste_escrita.tmp" goto sem_escrita
+del "%RES%\_teste_escrita.tmp" 2> nul
 set LOG=%RES%\log_rodar_tudo.txt
 >> "%LOG%" echo.
 >> "%LOG%" echo ================================================================
@@ -191,6 +195,28 @@ echo   limites_uf.csv     capacidade de exportacao/importacao por estado
 echo.
 pause
 exit /b 0
+
+:sem_pasta
+echo.
+echo ERRO: nao achei a pasta do caso:
+echo   %CASO%
+echo Confira o caminho (copie da barra de endereco do Explorador) e rode de novo.
+echo.
+pause
+exit /b 1
+
+:sem_escrita
+echo.
+echo ERRO: sem permissao para gravar na pasta do caso. Os resultados ficam em
+echo   %RES%
+echo e o Windows nao deixou criar essa pasta ou gravar nela (Acesso negado).
+echo Opcoes:
+echo   - pedir a TI permissao de gravacao nessa pasta da rede; ou
+echo   - copiar o caso para uma pasta onde voce pode gravar (ex.: X:\... ou C:\...)
+echo     com o copiar_caso_local.bat e rodar com a pasta copiada.
+echo.
+pause
+exit /b 1
 
 :erro
 >> "%LOG%" echo ERRO - o processo parou nesta etapa.
