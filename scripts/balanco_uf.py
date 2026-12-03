@@ -86,6 +86,9 @@ def main():
     p.add_argument('--ano', type=int, default=2030)
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
+    p.add_argument('--limiar-sin', type=float, default=100.0,
+                   help='SIN: MW de vertimento para a hora contar como "com vertimento" (padrão 100; estados e '
+                        'subsistemas: 1)')
     a = p.parse_args()
     res = os.path.join(a.caso, 'resultados_uf')
     saida = a.saida or os.path.join(res, 'balanco_uf')
@@ -232,11 +235,11 @@ def main():
         print(f'  {MESES[mes_ano(hid, e)[0] - 1]}/{a.ano} ok - {time.time() - t0:.0f} s')
 
     for G in ativos:
-        balanco_grupo(G, estagios, n_cen, a.ano)
+        balanco_grupo(G, estagios, n_cen, a.ano, a.limiar_sin if G['chave'] == 'sin' else 1.0)
     print('Fim. Arquivos em', ', '.join(G['saida'] for G in ativos))
 
 
-def balanco_grupo(G, estagios, n_cen, ano):
+def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
     """Gráficos e CSV do balanço para cada estado ou subsistema (G = configuração do grupo)."""
     itens, agg, artigo = G['itens'], G['agg'], G['artigo']
     causas = [c[0] for c in G['causas']]
@@ -268,8 +271,8 @@ def balanco_grupo(G, estagios, n_cen, ano):
         S['bat'] = S['batd'] - S['batc']
         S['out'] = S['inj'] - (S['ren'] + S['hid'] + S['ter'] + S['bat'] - S['carga'])
         S['gargtot'] = sum(S[c] for c in garg_c)
-        sit = {'garg': S['gargtot'] > 1}
-        sit['exc'] = ~sit['garg'] & (S['exc'] > 1)
+        sit = {'garg': S['gargtot'] > limiar}
+        sit['exc'] = ~sit['garg'] & (S['exc'] > limiar)
         sit['sem'] = ~sit['garg'] & ~sit['exc']
         for s_, _ in SIT:
             m = sit[s_]
@@ -292,6 +295,7 @@ def balanco_grupo(G, estagios, n_cen, ano):
             # horas sem nenhum caso ficam em branco (NaN), em vez de aparecer como zero
             media = lambda v: np.array([v[m & (hd == h)].mean() if (m & (hd == h)).any() else np.nan for h in range(24)])
             topo_ger = None
+            vals = []
             for k in ('hid', 'ter') + bats[:1] + ('ren',) + tuple(causas):
                 if k == causas[0]:
                     topo_ger = base.copy()                          # topo da geração (sem o vertimento)
@@ -299,6 +303,21 @@ def balanco_grupo(G, estagios, n_cen, ano):
                 ax.bar(horas, np.nan_to_num(y), bottom=base, width=larg, color=cor[k], edgecolor=FUNDO, linewidth=0.6,
                        label=rot_c[k] if legenda else None, hatch='//' if k in causas else None)
                 base += np.nan_to_num(y)
+                if k in causas:
+                    vals.append(np.nan_to_num(y))
+            # valores do vertimento hachurado (MW médio) acima de cada barra: uma parcela por causa, na ordem da
+            # legenda (gargalo + excesso; no subsistema: entre + dentro + excesso)
+            fmt = lambda v: f'{v:,.0f}'.replace(',', '.')
+            for h in range(24):
+                partes = [v[h] for v in vals]
+                if sum(partes) >= 1:
+                    txt = ' + '.join(fmt(v) for v in partes) if len([v for v in partes if v >= 0.5]) > 1 else \
+                        fmt(sum(partes))
+                    ax.text(horas[h], base[h], ' ' + txt, ha='center', va='bottom', rotation=90,
+                            fontsize=6 if larg < 0.8 else 6.5, color=TEXTO2)
+            topo = np.nanmax(np.concatenate([base, np.nan_to_num(media(S['carga']))]))
+            if topo > 0:
+                ax.set_ylim(top=topo * 1.2)                 # espaço para os números acima das barras
             carga = media(S['carga'])
             if bats:                       # a carga das baterias é consumo: fica acima da carga do grupo
                 cb = np.nan_to_num(media(S['batc']))
@@ -325,6 +344,9 @@ def balanco_grupo(G, estagios, n_cen, ano):
         ax.set_title('Média de todas as horas do ano (MW): geração por fonte empilhada; abaixo da linha preta = '
                      f'consumido no {G["rot"]}; contorno roxo = exportado; hachurado no topo = vertido', loc='left',
                      fontsize=10)
+        ax.text(0.998, 0.985, 'números acima das barras = MW vertidos: ' +
+                ' + '.join(rot_c[c].replace('vertimento ', '') for c in causas),
+                transform=ax.transAxes, ha='right', va='top', fontsize=8, color=TEXTO2)
         ax.set_ylabel('MW')
         from matplotlib.patches import Patch
         hs_, ls_ = ax.get_legend_handles_labels()
@@ -377,10 +399,10 @@ def balanco_grupo(G, estagios, n_cen, ano):
         fig.text(0.01, 0.006, f'Médias e caixas com todas as horas do ano e os {n_cen} cenários. "Outros" = injeção − '
                  f'({o_txt} (média {res_.mean():.0f} MW, '
                  f'95% entre {np.percentile(res_, 2.5):.0f} e {np.percentile(res_, 97.5):.0f} MW).\nVertimento sem a geração '
-                 f'distribuída (MMGD/OMGD). Hora "com gargalo" = mais de 1 MW de vertimento por gargalo somado {artigo}: '
+                 f'distribuída (MMGD/OMGD). Hora "com gargalo" = mais de {limiar:g} MW de vertimento por gargalo somado {artigo}: '
                  'quando é pouco, o hachurado quase não aparece (ver o MW médio no título de cada painel).',
                  fontsize=7.5, color=TEXTO2)
-        fig.subplots_adjust(left=0.05, right=0.99, top=0.94, bottom=0.06)
+        fig.subplots_adjust(left=0.05, right=0.99, top=0.925, bottom=0.06)
         fig.savefig(os.path.join(saida, f'balanco_{uf}.png'), dpi=115)
         plt.close(fig)
 

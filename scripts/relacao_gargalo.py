@@ -59,6 +59,8 @@ def main():
     p.add_argument('caso')
     p.add_argument('--ano', type=int, default=2030)
     p.add_argument('--circuitos', type=int, default=4, help='quantas linhas/trafos mostrar por estado (padrão 4)')
+    p.add_argument('--limiar-sin', type=float, default=100.0,
+                   help='SIN: MW de vertimento para a hora contar como "com vertimento" (padrão 100; nos estados é 1)')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     a = p.parse_args()
@@ -121,6 +123,29 @@ def main():
                             limite=ci['limite'], emerg=ci.get('emergencia', float('nan')),
                             pct=float(r['pct_horas_no_limite'] or 0), preso=r['uf_lado_preso']))
         escolha[uf] = lst
+    # SIN: os circuitos monitorados com mais vertimento coincidente e mais horas no limite do país
+    cand = sorted([r for r in lim_csv if r['monitorado'] == '1'],
+                  key=lambda r: (float(r['vertimento_gargalo_coincidente_GWh'] or 0), float(r['pct_horas_no_limite'] or 0)),
+                  reverse=True)
+    lst = []
+    for r in cand:
+        if len(lst) >= a.circuitos:
+            break
+        t = 'linha' if r['tipo'] == 'linha' else 'trafo'
+        ci = circ.get((t, r['nome']))
+        if ci is None or t not in col or r['nome'] not in col[t]:
+            continue
+        lst.append(dict(tipo=t, nome=r['nome'], col=col[t][r['nome']], sinal=1, ude=uf_cod.get(ci['de'], '??'),
+                        upa=uf_cod.get(ci['para'], '??'), limite=ci['limite'], emerg=ci.get('emergencia', float('nan')),
+                        pct=float(r['pct_horas_no_limite'] or 0), preso=r['uf_lado_preso']))
+    escolha['SIN'] = lst
+
+    def soma_ufs(d):
+        """série do SIN = soma de todas as colunas de estado de um CSV horário."""
+        dic, cols = d
+        idx = [i for i, u in enumerate(cols) if u in ORDEM_UF or u == '??']
+        return {k: M[:, idx].sum(axis=1, keepdims=True) for k, M in dic.items()}, ['SIN']
+    garg_sin, exc_sin = soma_ufs(garg), soma_ufs(exc)
 
     # --- leitura dos fluxos só dos circuitos escolhidos --------------------------------
     sel = {t: sorted({d['col'] for lst in escolha.values() for d in lst if d['tipo'] == t}) for t in col}
@@ -142,23 +167,27 @@ def main():
     horas = np.arange(1, 25)
     linhas_csv = []
     ocorrencias = {}       # UF -> {situação: % das ocorrências de cada hora}
-    for uf in ORDEM_UF:
-        if uf not in garg[1]:
+    for uf in ORDEM_UF + ['SIN']:
+        e_sin = uf == 'SIN'
+        gd, xd = (garg_sin, exc_sin) if e_sin else (garg, exc)
+        if uf not in gd[1]:
             continue
-        g, hd, _ = serie_ano(garg[0], estagios, n_cen, garg[1].index(uf))
-        x = serie_ano(exc[0], estagios, n_cen, exc[1].index(uf))[0]
+        g, hd, _ = serie_ano(gd[0], estagios, n_cen, gd[1].index(uf))
+        x = serie_ano(xd[0], estagios, n_cen, xd[1].index(uf))[0]
         if g is None or x is None or (np.nansum(g) + np.nansum(x)) <= 0:
             continue
         g, x = np.nan_to_num(g), np.nan_to_num(x)
-        sit = {'garg': g > 1}
-        sit['exc'] = ~sit['garg'] & (x > 1)
+        lim_v = a.limiar_sin if e_sin else 1.0
+        sit = {'garg': g > lim_v}
+        sit['exc'] = ~sit['garg'] & (x > lim_v)
         sit['sem'] = ~sit['garg'] & ~sit['exc']
-        inj_v = serie_ano(inj[0], estagios, n_cen, inj[1].index(uf))[0] if uf in inj[1] else None
-        cmo_uf = serie_ano(cmo[0], estagios, n_cen, cmo[1].index(uf))[0] if uf in cmo[1] else None
+        # injeção líquida do SIN = perdas (não tem sentido de exportar): o painel fica vazio no SIN
+        inj_v = serie_ano(inj[0], estagios, n_cen, inj[1].index(uf))[0] if (uf in inj[1] and not e_sin) else None
+        cmo_uf = serie_ano(cmo[0], estagios, n_cen, cmo[1].index(uf))[0] if (uf in cmo[1] and not e_sin) else None
         cmo_sin = serie_ano(cmo[0], estagios, n_cen, cmo[1].index('SIN'))[0] if 'SIN' in cmo[1] else None
         viz = []
         for r in pares:
-            if uf in (r['uf_a'], r['uf_b']):
+            if not e_sin and uf in (r['uf_a'], r['uf_b']):
                 outro = r['uf_b'] if r['uf_a'] == uf else r['uf_a']
                 cap = float(r['capacidade_CA_MW'] or 0) + float(r['capacidade_CC_a_para_b_MW'] or 0)
                 viz.append((cap, outro))
@@ -196,6 +225,9 @@ def main():
             ax = axs[2, j]
             if inj_v is not None:
                 faixa(ax, horas, inj_v, hd, m, COR_INJ, 'injeção líquida do estado')
+            elif e_sin:
+                ax.text(0.5, 0.5, 'no SIN a injeção líquida soma só as perdas: painel não se aplica',
+                        ha='center', va='center', fontsize=8, color=TEXTO2, transform=ax.transAxes)
             ax.axhline(0, color=TEXTO2, linewidth=0.8)
             # 3) CMO
             ax = axs[3, j]
@@ -221,8 +253,8 @@ def main():
                 ax.text(0.01, 0.97, f'{100 * lim_m.mean():.1f}% destas horas no limite'.replace('.', ','),
                         transform=ax.transAxes, va='top', fontsize=8, color=TEXTO2)
                 if j == 0:
-                    sentido = (f'+ = saindo de {uf}' if d['ude'] != d['upa'] else f'+ = de {d["ude"]} (barra "de") '
-                               f'para a barra "para"')
+                    sentido = (f'+ = saindo de {uf}' if d['ude'] != d['upa'] and not e_sin else
+                               f'+ = de {d["ude"]} (barra "de") para a barra "para"')
                     ax.set_ylabel('MW')
                     ax.set_title(f'{d["nome"][:40]} ({d["ude"]}-{d["upa"]}) · limite {d["limite"]:,.0f} MW · '
                                  f'{sentido}'.replace(',', '.'), loc='left', fontsize=8.5)
@@ -254,7 +286,9 @@ def main():
             ax.set_xlim(0.4, 24.6)
         for ax in axs[-1]:
             ax.set_xlabel('Hora do dia (1 = 00h-01h)')
-        fig.suptitle(f'{uf} ({REGIAO_DA_UF.get(uf, "")}) — vertimento, injeção, CMO e linhas no limite por situação '
+        nome_fig = ('SIN completo (hora "com vertimento" = mais de ' + f'{lim_v:g} MW no SIN)' if e_sin
+                    else f'{uf} ({REGIAO_DA_UF.get(uf, "")})')
+        fig.suptitle(f'{nome_fig} — vertimento, injeção, CMO e linhas no limite por situação '
                      f'da hora, {a.ano}', x=0.01, y=1 - 0.25 / fig.get_figheight(), ha='left', fontsize=13,
                      fontweight='bold')
         fig.text(0.01, 0.004, f'Todas as horas do ano e os {n_cen} cenários, separadas pela situação do estado em cada '

@@ -33,7 +33,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
      de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
      comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
 
-Ele roda as 13 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 15 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -437,6 +437,51 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
                                  (na linha do SIN, a exportação líquida total do estado)
    Opções: --tolerancia 1 ($/MWh), --sem-fluxo.
 
+14. rodar_classificacao_vertimento.bat  -> classificacao_vertimento.py
+   Classificação do vertimento em DUAS ETAPAS, usina por usina, hora a hora e cenário a cenário
+   (renovável sem GD e vertimento turbinável das hidrelétricas):
+     1ª etapa (rede elétrica): CMO da barra da usina x CMO do SIN PONDERADO PELA DEMANDA
+        (soma do CMO x carga de cada barra / carga total, barras CA com carga no demxba).
+        Mais de 1 $/MWh abaixo -> GARGALO DE REDE.
+     2ª etapa (só para o que não é gargalo pelo CMO): se nessa hora alguma SOMA DE CIRCUITOS do deck
+        está no limite (cmgsuc diferente de zero; sem cmgsuc, fluxo >= 99% do limite) e o estado da
+        usina está do LADO PRESO da soma -> GARGALO POR SOMA DE CIRCUITOS.
+        Lado preso: com a soma no limite superior, os estados do lado de origem; no inferior, os do
+        lado de destino (pelas pontas dos circuitos da soma, como na etapa 12). É uma aproximação por
+        estado: todas as usinas do estado do lado preso contam como atrás da soma.
+     O resto -> EXCESSO (nem o CMO nem as somas mostram restrição).
+   Também conta o gargalo de rede que coincide com soma no limite (confirmado pelas duas etapas).
+   Precisa: cmgbus, demxba, vergnd, envetu, sumcir e cmgsuc (.hdr/.bin); csumcirc.dat,
+   sumcircelements.dat, sumcircub_b004m.dat, sumcirclb_b004m.dat e hrbmap??.dat do deck. Sem o sumcir,
+   faz só a 1ª etapa (avisa na tela).
+   Saídas em resultados_uf\classificacao_vertimento:
+     classificacao_resumo.csv          SIN, subsistemas e estados: GWh e % de cada classe, por fonte
+     classificacao_mensal.csv          o mesmo, mês a mês
+     classificacao_perfil_horario.csv  MW médio de cada classe por hora do dia
+     classificacao_usinas.csv          cada usina: GWh de cada classe
+     somas_responsaveis.csv            cada soma: % das horas no limite, estados do lado preso,
+                                       vertimento que só é gargalo pela soma e gargalo de rede na
+                                       mesma hora (coincidência)
+     funil_SIN.png                     vertimento total -> 1ª etapa -> 2ª etapa -> excesso
+     classificacao_estados.png, classificacao_subsistemas.png  GWh e % de cada classe
+     classificacao_SIN.png, por_estado\classificacao_<UF>.png, por_subsistema\classificacao_<ID>.png
+                                       por hora do dia (MW médio) e mês a mês (GWh), com os valores
+     somas_responsaveis.png            vertimento coincidente com cada soma e % das horas no limite
+   O .bat pergunta se é para refazer só os gráficos (sem ler os .bin) quando os CSVs já existem.
+   Opções: --tolerancia 1 ($/MWh), --carregamento 99 (%), --so-graficos.
+
+15. rodar_graficos_tabelas.bat  -> graficos_tabelas.py
+   Gráficos das tabelas .csv das outras etapas que ainda não tinham gráfico (só lê os CSVs).
+   Saídas em resultados_uf\graficos_tabelas:
+     usinas_que_mais_vertem.png  renováveis e hidrelétricas com mais vertimento, por causa
+     mensal_estados.png          vertimento mês a mês por causa: SIN e cada estado
+     tecnologia_causa.png        vertimento por tecnologia e causa: SIN e os estados com mais vertimento
+     mapa_calor_cmo.png          CMO médio por mês e hora: SIN e cada estado (mesma escala)
+     limites_estados.png         capacidade de divisa de cada estado e entre pares de estados
+     mensal_tecnologia_SIN.png   geração e vertimento do SIN mês a mês por tecnologia e % vertido
+     gargalos_por_uf.png         circuitos no limite por estado e % das horas com gargalo com circuito
+                                 do estado no limite
+
 SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
    Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários
    GB), a carga por barra (demxba) e o vertimento (vergnd, envetu). Saídas em
@@ -469,8 +514,21 @@ SIN COMPLETO
      etapa 1:  gergnd_sin_horario.csv, vergnd_sin_horario.csv, businj_sin_horario.csv
      etapa 3:  graficos\SIN.png (geração e vertimento por hora do dia), mapa_calor_vergnd_sin.png,
                mapa_calor_gergnd_sin.png, vertimento_tecnologia_sin.png
+     etapa 4:  analise_semana: gráficos "SIN completo" (arquivos _BR)
+     etapa 5:  margem_barras\margem_BR.png
+     etapa 6:  gargalo_cmo\gargalo_mensal_BR.png
+     etapa 7:  gargalo_linhas\por_estado\estado_SIN.png (vertimento, CMO, CMO quando verteu e os
+               circuitos de todo o país mais no limite)
+     etapa 8:  relacao_gargalo\relacao_SIN.png (situação de cada hora no SIN)
      etapa 10: balanco_sin\balanco_SIN.png
      etapa 11: baterias\bateria_SIN.png e baterias_resumo_sin.csv
+     etapa 14: classificacao_vertimento\funil_SIN.png e classificacao_SIN.png
+     etapa 15: graficos_tabelas (SIN em todos os gráficos)
+   SITUAÇÃO DA HORA NO SIN: nos estados, a hora conta "com vertimento" com mais de 1 MW. No SIN
+   inteiro quase toda hora tem 1 MW vertido em algum lugar; por isso, no balanço (etapa 10) e na
+   relação (etapa 8) do SIN o limite é 100 MW (opção --limiar-sin).
+   NÚMEROS NO HACHURADO: no balanço (etapa 10), acima de cada barra aparecem os MW vertidos de cada
+   causa (gargalo + excesso; no subsistema: entre + dentro + excesso).
 
 APRESENTAÇÃO: rodar_apresentacao.bat  -> apresentacao.py
    Rode depois do rodar_tudo.bat. Monta o PowerPoint

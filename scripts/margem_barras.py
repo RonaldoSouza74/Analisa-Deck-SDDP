@@ -194,7 +194,7 @@ def figura_uf(nome, serie, hd, lim, saida, ano):
         a.set_xticks(range(1, 25), [str(h) if h % 2 else '' for h in range(1, 25)])
         a.set_xlim(0.3, 24.7)
     axs[-1].set_xlabel('Hora do dia')
-    titulo = 'Brasil' if nome == 'BR' else f'{nome} ({REGIAO_DA_UF.get(nome, "")})'
+    titulo = 'SIN completo' if nome == 'BR' else f'{nome} ({REGIAO_DA_UF.get(nome, "")})'
     fig.suptitle(f'{titulo} — margem de escoamento das barras, {ano}', x=0.01, ha='left', fontsize=13,
                  fontweight='bold')
     fig.text(0.01, 0.005, 'Capacidade da barra = soma dos limites dos circuitos monitorados ligados a ela. Sem margem = '

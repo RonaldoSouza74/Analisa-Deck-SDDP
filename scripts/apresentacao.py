@@ -523,6 +523,11 @@ def main():
         D.imagem(f'SIN completo: as baterias absorveram {br(fnum(bat_sin["carga_nas_horas_com_vertimento_GWh"]))} GWh '
                  f'nas horas com vertimento ({br(fnum(bat_sin["pct_absorvido_pelas_baterias"]), 1)}% do excedente)',
                  'baterias/bateria_SIN.png', lateral=LER_BAT)
+    D.imagem('SIN completo: vertimento, CMO e linhas no limite por hora do dia', 'gargalo_linhas/por_estado/estado_SIN.png')
+    D.imagem('SIN completo: vertimento, CMO e linhas por situação da hora', 'relacao_gargalo/relacao_SIN.png')
+    D.imagem('SIN completo: geração e vertimento renovável mês a mês por tecnologia',
+             'graficos_tabelas/mensal_tecnologia_SIN.png')
+    D.imagem('CMO por mês e hora do dia: SIN e cada estado', 'graficos_tabelas/mapa_calor_cmo.png')
 
     # A. quanto e onde
     D.secao('Quanto e onde', 'Vertimento por estado e tecnologia')
@@ -537,6 +542,7 @@ def main():
     if arq_tec:
         D.imagem('Que tecnologia verte em cada estado', arq_tec,
                  fonte='apresentacao\\tecnologia_uf.png (dados: gargalo_cmo\\vertimento_causa_uf_tecnologia.csv)')
+    D.imagem('Usinas que mais vertem', 'graficos_tabelas/usinas_que_mais_vertem.png')
 
     # B. quando
     D.secao('Quando', 'Mês, hora do dia e tipo de dia')
@@ -550,6 +556,7 @@ def main():
         tit = 'Dia útil × fim de semana'
     D.imagem(tit, 'analise_semana/resumo_util_fds.png', notas=nota_e3)
     D.imagem('Vertimento × carga líquida', 'analise_semana/carga_liquida_x_vertimento.png', notas=nota_e3)
+    D.imagem('Vertimento mês a mês por causa: SIN e cada estado', 'graficos_tabelas/mensal_estados.png')
 
     # C. por quê
     D.secao('Por quê', 'Gargalo de transmissão × excesso no sistema')
@@ -562,6 +569,37 @@ def main():
     D.imagem('Em que horas cada estado está em gargalo', 'relacao_gargalo/ocorrencias_estados.png')
     D.imagem('Restrições de intercâmbio e elos CC no limite, mês a mês', 'gargalo_cmo/restricoes_ativas.png')
     D.imagem('Vertimento por causa × injeção líquida do estado', 'gargalo_linhas/injecao_x_vertimento_causa.png')
+    D.imagem('Vertimento por tecnologia e causa', 'graficos_tabelas/tecnologia_causa.png')
+
+    # C2. classificação em duas etapas (CMO ponderado pela demanda + somas de circuitos)
+    cls = ler_csv(os.path.join(res, 'classificacao_vertimento', 'classificacao_resumo.csv')) or []
+    if cls:
+        D.secao('Gargalo de rede, soma de circuitos ou excesso', 'Classificação do vertimento em duas etapas')
+        D.texto('Como cada MW vertido é classificado em duas etapas', [
+            '• 1ª etapa (rede elétrica): o CMO da barra da usina é comparado com o CMO do SIN PONDERADO PELA DEMANDA '
+            '(soma do CMO × carga de cada barra ÷ carga total: o preço onde está o consumo). Mais de 1 $/MWh abaixo → '
+            'GARGALO DE REDE.',
+            '• Se o CMO não mostra gargalo, a 2ª etapa olha as SOMAS DE CIRCUITOS do deck (EXPN, NNSE→SE, NE→SE...): se '
+            'naquela hora alguma soma está no limite (custo marginal da restrição, cmgsuc, diferente de zero) e o estado '
+            'da usina está do lado preso dela → GARGALO POR SOMA DE CIRCUITOS.',
+            '• Lado preso: com a soma no limite superior, os estados do lado de origem; no inferior, os do lado de '
+            'destino (pelas pontas dos circuitos da soma). É uma aproximação por estado.',
+            '• Nenhuma das duas → EXCESSO: sobra energia no sistema.',
+            '• Vertimento renovável sem a geração distribuída e vertimento turbinável das hidrelétricas.'])
+        sin_ = [r for r in cls if r['tipo'] == 'SIN']
+        t_ = sum(fnum(r['total_GWh']) for r in sin_)
+        if t_ > 0:
+            g1_ = sum(fnum(r['gargalo_rede_GWh']) for r in sin_)
+            g2_ = sum(fnum(r['gargalo_soma_circuitos_GWh']) for r in sin_)
+            tit = (f'{br(pct(g1_, t_))}% do vertimento é gargalo de rede, {br(pct(g2_, t_), 1)}% gargalo por soma de '
+                   f'circuitos e {br(pct(t_ - g1_ - g2_, t_))}% excesso')
+        else:
+            tit = 'Classificação do vertimento em duas etapas'
+        D.imagem(tit, 'classificacao_vertimento/funil_SIN.png')
+        D.imagem('SIN: classificação por hora do dia e mês a mês', 'classificacao_vertimento/classificacao_SIN.png')
+        D.imagem('Classificação por subsistema', 'classificacao_vertimento/classificacao_subsistemas.png')
+        D.imagem('Classificação por estado', 'classificacao_vertimento/classificacao_estados.png')
+        D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
 
     # D. subsistemas
     D.secao('Subsistemas', 'CMO de cada subsistema × CMO do SIN e intercâmbio entre subsistemas')
@@ -612,6 +650,8 @@ def main():
              if n_s else 'Circuitos não monitorados em sobrecarga',
              'gargalo_linhas/circuitos_sobrecarga_nao_monitorados.png')
     D.imagem('Margem de escoamento das barras, por estado', 'margem_barras/margem_resumo.png')
+    D.imagem('Capacidade dos circuitos de divisa de cada estado', 'graficos_tabelas/limites_estados.png')
+    D.imagem('Gargalo pelo CMO × circuitos no limite, por estado', 'graficos_tabelas/gargalos_por_uf.png')
 
     # F. estados com mais vertimento
     D.secao('Estados com mais vertimento', ', '.join(top5) if top5 else '')

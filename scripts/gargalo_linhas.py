@@ -135,6 +135,8 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     lin = sorted(linhas_perfil, key=lambda r: int(r['hora']))
+    e_sin = uf == 'SIN'
+    onde = 'no SIN' if e_sin else 'no estado'
 
     def col(nome):
         return np.array([float(r[nome]) if r.get(nome) not in (None, '') else np.nan for r in lin])
@@ -153,7 +155,7 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
         if tot <= 0:
             ax.set_ylim(0, 1)
             ax.set_yticks([0])
-            ax.text(0.5, 0.5, f'sem vertimento {rot.split(" ")[0]} no estado', ha='center', va='center',
+            ax.text(0.5, 0.5, f'sem vertimento {rot.split(" ")[0]} {onde}', ha='center', va='center',
                     color=TEXTO2, transform=ax.transAxes)
         ax.set_title(f'Vertimento {rot} médio por hora (MW) — {pct:.0f}% por gargalo'.replace('.', ','),
                      loc='left', fontsize=10)
@@ -176,22 +178,29 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
                     marker='s', markersize=4, label=f'{v}\n(divisa {cap} MW)', zorder=6)
         ax.set_ylabel('$/MWh')
         ax.legend(**LEG)
-    linhas_cmo(axs[2], col('cmo_estado'), f'{uf} (mediana de todas\nas barras do estado)', col('cmo_sin'),
-               'SIN (mediana de todas\nas barras do SIN)', '')
-    axs[2].set_title(f'CMO médio por hora ($/MWh) — todas as horas do ano: {uf}, SIN e os 3 estados com maior '
-                     f'capacidade de divisa com {uf}', loc='left', fontsize=10)
+    if e_sin:
+        axs[2].plot(horas, col('cmo_sin'), color=TEXTO, linewidth=2.4, linestyle='--', marker='o', markersize=3,
+                    label='SIN (mediana de todas\nas barras do SIN)')
+        axs[2].set_ylabel('$/MWh')
+        axs[2].legend(**LEG)
+        axs[2].set_title('CMO médio do SIN por hora ($/MWh) — todas as horas do ano', loc='left', fontsize=10)
+    else:
+        linhas_cmo(axs[2], col('cmo_estado'), f'{uf} (mediana de todas\nas barras do estado)', col('cmo_sin'),
+                   'SIN (mediana de todas\nas barras do SIN)', '')
+        axs[2].set_title(f'CMO médio por hora ($/MWh) — todas as horas do ano: {uf}, SIN e os 3 estados com maior '
+                         f'capacidade de divisa com {uf}', loc='left', fontsize=10)
     # 4 e 5) CMO nas barras das usinas no momento em que verteram x SIN e vizinhos nos mesmos momentos
     for ax, f_, rot in ((axs[3], 'ren', 'renováveis'), (axs[4], 'hid', 'hidrelétricas')):
         cu, cs = col(f'cmo_usinas_{f_}_que_verteram'), col(f'cmo_sin_quando_{f_}_verteu')
-        ax.set_title(f'CMO no momento em que as {rot} do estado verteram ($/MWh, média ponderada pelo MW vertido)',
-                     loc='left', fontsize=10)
+        ax.set_title(f'CMO no momento em que as {rot} do {"SIN" if e_sin else "estado"} verteram ($/MWh, média '
+                     'ponderada pelo MW vertido)', loc='left', fontsize=10)
         if np.isfinite(cu).any():
             linhas_cmo(ax, cu, f'barras das {rot}\nque verteram', cs, 'SIN', f'_quando_{f_}_verteu')
             ax.fill_between(horas, cu, cs, where=np.isfinite(cu) & np.isfinite(cs) & (cu < cs - a.tolerancia),
                             color=COR_LIM, alpha=0.12, linewidth=0)
         else:
             ax.set_yticks([])
-            ax.text(0.5, 0.5, f'sem vertimento das {rot} no estado', ha='center', va='center', color=TEXTO2,
+            ax.text(0.5, 0.5, f'sem vertimento das {rot} {onde}', ha='center', va='center', color=TEXTO2,
                     transform=ax.transAxes)
 
     # 6 e 7) carregamento das linhas
@@ -216,14 +225,14 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
         ax.legend(handles=hand, **dict(LEG, fontsize=7))
     ax = axs[5]
     if top_m:
-        painel_circ(ax, top_m, 'Carregamento das principais linhas/trafos MONITORADOS do estado (% do limite físico do '
-                               'deck; cheia = mediana, tracejado = 100%)')
+        painel_circ(ax, top_m, f'Carregamento das principais linhas/trafos MONITORADOS do {"SIN" if e_sin else "estado"} '
+                               '(% do limite físico do deck; cheia = mediana, tracejado = 100%)')
     else:
         ax.text(0.5, 0.5, 'nenhum circuito monitorado com limite ligado ao estado', ha='center', va='center',
                 color=TEXTO2, transform=ax.transAxes)
     if top_n:
-        painel_circ(axs[6], top_n, 'Circuitos NÃO monitorados do estado acima de 100% (o SDDP não limita esses '
-                                   'circuitos)')
+        painel_circ(axs[6], top_n, f'Circuitos NÃO monitorados do {"SIN" if e_sin else "estado"} acima de 100% (o '
+                                   'SDDP não limita esses circuitos)')
     for ax in axs:
         ax.grid(axis='y', color=GRADE, linewidth=0.6)
         ax.set_axisbelow(True)
@@ -234,7 +243,8 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
     fig.legend(handles=[Patch(color=COR_LIM, label='vertimento por gargalo de transmissão'),
                         Patch(color=COR_EXC, label='vertimento por excesso no sistema (falta de demanda)')],
                loc='upper left', ncol=2, fontsize=9, frameon=False, bbox_to_anchor=(0.005, 1 - 0.42 / fig.get_figheight()))
-    fig.suptitle(f'{uf} ({REGIAO_DA_UF.get(uf, "")}) — vertimento, CMO e linhas por hora do dia, {a.ano}', x=0.01,
+    fig.suptitle(f'{"SIN completo" if e_sin else uf + " (" + REGIAO_DA_UF.get(uf, "") + ")"} — vertimento, CMO e '
+                 f'linhas por hora do dia, {a.ano}', x=0.01,
                  y=1 - 0.12 / fig.get_figheight(), ha='left', fontsize=13, fontweight='bold')
     fig.subplots_adjust(left=0.055, right=0.78, top=1 - 0.95 / fig.get_figheight(), bottom=0.55 / fig.get_figheight(),
                         hspace=0.5)
@@ -308,6 +318,24 @@ def graficos_horarios(a, saida, estagios, n_cen, ref, elems, acc, linhas, NB, PA
         if P is None:
             continue
         figura_estado(uf, P, top_m, top_n, pasta, a, NB, PASSO, horas)
+
+    # SIN completo: perfil do Brasil (linha BR do perfil_horario_uf.csv) e os circuitos de todo o país
+    P = perfil.get('BR')
+    if P:
+        cand_m, cand_n = [], []
+        for tipo, E in elems.items():
+            A = acc[tipo]
+            for k in E['com_lim']:
+                hist = A['hist'][E['pos_lim'][k]]
+                p95 = quantil_hist(hist, 0.95, NB, PASSO)
+                lado = ORDEM_UF[int(A['lado_baixo'][k][:len(ORDEM_UF)].argmax())] if A['lado_baixo'][k].sum() else ''
+                info = dict(tipo=tipo, k=k, nome=E['info'][k]['nome'], ufs=f'{E["ufde"][k]}-{E["ufpa"][k]}',
+                            hlim=A['h_lim'][k].sum(), hsob=A['h_sobre'][k].sum(), p95max=np.nanmax(p95),
+                            vert=A['vert'][k], lado=lado, hist=hist, lim=E['lim'][k])
+                (cand_m if E['mon'][k] else cand_n).append(info)
+        cand_m.sort(key=lambda d: (d['vert'], d['hlim'], d['p95max']), reverse=True)
+        cand_n = sorted([d for d in cand_n if d['hsob'] > 0], key=lambda d: (d['hsob'], d['p95max']), reverse=True)
+        figura_estado('SIN', P, cand_m[:4], cand_n[:3], pasta, a, NB, PASSO, horas)
 
     # dispersão: injeção líquida x vertimento por causa, estados com mais vertimento
     if dispersao:

@@ -218,7 +218,7 @@ def grafico_diario(nome, j, v, X, C, tipos, saida):
                         Line2D([], [], color=TEXTO2, linestyle='--', marker='D', markerfacecolor=FUNDO,
                                markeredgecolor=TEXTO, label='carga média do dia no SIN (eixo da direita)')],
                loc='upper right', ncol=3, fontsize=9, frameon=False, bbox_to_anchor=(0.995, 0.985))
-    titulo = 'Brasil' if j is None else f'{nome} ({REGIAO_DA_UF[nome]})'
+    titulo = 'SIN completo' if j is None else f'{nome} ({REGIAO_DA_UF[nome]})'
     fig.suptitle(f'{titulo} — {tit.lower()} por dia ({un}), {ANO}', x=0.01, y=0.985, ha='left',
                  fontsize=14, fontweight='bold')
     fig.text(0.01, 0.004, f'Caixa = {N_CEN} cenários (mínimo a máximo, linha = mediana). Eixo da esquerda: ' + un +
@@ -275,7 +275,7 @@ def grafico_horario(nome, j, X, C, tipos, saida):
                         Line2D([], [], color=COR_FDS, linestyle='--', marker='o', markerfacecolor=FUNDO,
                                label='carga SIN — fim de semana (eixo da direita)')],
                loc='upper right', ncol=4, fontsize=9, frameon=False, bbox_to_anchor=(0.995, 0.985))
-    titulo = 'Brasil' if j is None else f'{nome} ({REGIAO_DA_UF[nome]})'
+    titulo = 'SIN completo' if j is None else f'{nome} ({REGIAO_DA_UF[nome]})'
     fig.suptitle(f'{titulo} — perfil horário médio de cada mês, {ANO}', x=0.01, y=0.985, ha='left',
                  fontsize=14, fontweight='bold')
     fig.text(0.01, 0.004, 'Média de todos os dias úteis (ou de fim de semana) do mês, para cada cenário; caixa = '

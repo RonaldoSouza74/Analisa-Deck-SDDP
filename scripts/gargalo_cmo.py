@@ -471,7 +471,7 @@ def main():
             ax.set_ylabel('GWh')
             ax.grid(axis='y', color=GRADE, linewidth=0.6)
             ax.set_axisbelow(True)
-        titulo = 'Brasil' if i_uf is None else f'{nome} ({REGIAO_DA_UF.get(nome, "")})'
+        titulo = 'SIN completo' if i_uf is None else f'{nome} ({REGIAO_DA_UF.get(nome, "")})'
         fig.suptitle(f'{titulo} — vertimento por gargalo de transmissão × excesso no sistema, mês a mês, {a.ano}',
                      x=0.01, ha='left', fontsize=13, fontweight='bold')
         from matplotlib.patches import Patch

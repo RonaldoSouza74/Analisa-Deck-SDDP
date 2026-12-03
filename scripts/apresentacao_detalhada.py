@@ -168,6 +168,12 @@ def main():
              lateral=LER['tecnologia'])
     D.texto('Baterias: como medimos o que elas absorvem', TEXTO_BATERIAS)
     D.imagem('SIN completo: baterias', 'baterias/bateria_SIN.png', lateral=LER_BAT)
+    D.imagem('SIN completo: classificação do vertimento em duas etapas (CMO ponderado + somas de circuitos)',
+             'classificacao_vertimento/funil_SIN.png')
+    D.imagem('SIN completo: gargalo de rede, soma de circuitos e excesso por hora e por mês',
+             'classificacao_vertimento/classificacao_SIN.png')
+    D.imagem('SIN completo: vertimento, CMO e linhas por hora do dia', 'gargalo_linhas/por_estado/estado_SIN.png')
+    D.imagem('SIN completo: situação de cada hora', 'relacao_gargalo/relacao_SIN.png')
 
     # --- Brasil -------------------------------------------------------------------------
     D.secao('Brasil', 'Visão geral de todos os estados e subsistemas')
@@ -213,6 +219,9 @@ def main():
                  fonte=f'balanco_subsistema\\balanco_{k}.png', partes=2)
         D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_subsistema', f'bateria_{k}.png'),
                  lateral=LER_BAT, fonte=f'baterias\\por_subsistema\\bateria_{k}.png')
+        D.imagem(f'{onde}: gargalo de rede, soma de circuitos e excesso',
+                 os.path.join(res, 'classificacao_vertimento', 'por_subsistema', f'classificacao_{k}.png'),
+                 fonte=f'classificacao_vertimento\\por_subsistema\\classificacao_{k}.png')
         circuitos(pasta_cs, f'{k}_', onde)
 
     # --- estados -----------------------------------------------------------------------------
@@ -230,6 +239,9 @@ def main():
                  fonte=f'balanco_uf\\balanco_{u}.png', partes=2)
         D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_estado', f'bateria_{u}.png'),
                  lateral=LER_BAT, fonte=f'baterias\\por_estado\\bateria_{u}.png')
+        D.imagem(f'{onde}: gargalo de rede, soma de circuitos e excesso',
+                 os.path.join(res, 'classificacao_vertimento', 'por_estado', f'classificacao_{u}.png'),
+                 fonte=f'classificacao_vertimento\\por_estado\\classificacao_{u}.png')
         circuitos(pasta_cu, f'{u}_', onde)
 
     arq = os.path.join(saida, f'apresentacao_detalhada_{a.ano}.pptx')
