@@ -7,11 +7,16 @@ O QUE PRECISA
 - Pacotes numpy e matplotlib (e python-pptx para a apresentação). No Prompt de Comando, uma vez só:
       python -m pip install numpy matplotlib python-pptx
 - A pasta do caso SDDP com:
-      * as saídas em .hdr + .bin: gergnd, vergnd, businj (ou bus_inj) e, se houver, bus_losses;
+      * as saídas em .hdr + .bin: gergnd, vergnd, businj (ou bus_inj), cmgbus, acline_flow,
+        transformer_flow, gerhid, gerter e demxba; se houver, também envetu, cmgsuc, cmglnk,
+        interc, dclink, lscsup, lscinf, bus_losses, pothid, qturbi, qverti e, para as baterias,
+        gerbat, batstg e batstgi (cada etapa abaixo diz o que usa);
       * os arquivos de entrada do deck: hrload??.dat, dcirc.dat, mcirc.dat, circstatus_b004m.dat,
         dtrans.dat, mtrans.dat, transtatus_b004m.dat, ddcline.dat, mdcline.dat, dcnvlcc.dat,
         mcnvlcc.dat, dclinestatus_b004m.dat, csumcirc.dat, sumcircub_b004m.dat,
-        sumcirclb_b004m.dat, sumcircelements.dat, hrbmap04.dat;
+        sumcirclb_b004m.dat, sumcircelements.dat, hrbmap04.dat, chidro??.dat, hydrounit??.dat,
+        ctermi??.dat, thermunit??.dat, cbattery??.dat, mbattery??.dat e os outros .dat citados
+        em cada etapa (na pasta do caso do SDDP eles já estão todos);
       * para a etapa 12 (somas de circuitos): sumcir e cmgsuc .hdr/.bin (e, se houver, lscsup e
         lscinf .hdr/.bin).
 - Qualquer número de cenários (10, 100...): todas as etapas leem o número de cenários do .hdr.
@@ -218,11 +223,11 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    Opção: --circuitos N (quantas linhas/trafos por estado; padrão 4).
 
 9. rodar_gargalo_subsistema.bat  -> gargalo_subsistema.py
-   (desde a v16, o CMO do SIN e o de cada subsistema são ponderados pela carga das barras, como
-   na etapa 6; --referencia mediana volta à mediana)
    Mesma ideia da etapa 6, mas por SUBSISTEMA (os 14 do sistem.dat: SE, SU, NE, NO, IT, AR, MA,
-   BM, TP, PA, TA, IV, IM, XI). CMO do subsistema = mediana do CMO de todas as barras CA do
-   subsistema; CMO do SIN = mediana de todas as barras do país. Cada usina pertence ao
+   BM, TP, PA, TA, IV, IM, XI). CMO do subsistema = média do CMO das barras CA do subsistema
+   PONDERADA PELA CARGA de cada barra (demxba); CMO do SIN = a mesma conta com todas as barras
+   do país (igual à etapa 6). Até a v15 eram as MEDIANAS das barras; para usar a mediana:
+   --referencia mediana. Cada usina pertence ao
    subsistema da sua barra, e o vertimento (renovável sem GD e turbinável das hidrelétricas)
    fica em 3 tipos:
      - GARGALO ENTRE SUBSISTEMAS: CMO do subsistema mais de 1 $/MWh abaixo do SIN (o
@@ -384,9 +389,11 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
 
 13. rodar_estados_vizinhos.bat  -> estados_vizinhos.py
    ESTADO x VIZINHOS, em duas partes. Rode antes as etapas 2 e 6 para o mesmo caso.
-   (a) DIFERENÇA DE CMO: CMO do estado (mediana das barras CA do estado, o mesmo da etapa 6)
-       menos o CMO de CADA estado vizinho (todos os que têm divisa, pelo limites_pares_uf.csv)
-       e menos o CMO do SIN (mediana de todas as barras), hora a hora e cenário a cenário.
+   (a) DIFERENÇA DE CMO: CMO do estado menos o CMO de CADA estado vizinho (todos os que têm
+       divisa, pelo limites_pares_uf.csv) e menos o CMO do SIN, hora a hora e cenário a cenário.
+       São as mesmas séries da etapa 6 (gargalo_cmo\cmo_uf_horario.csv): desde a v16, média do
+       CMO das barras CA ponderada pela carga (a mediana, se a etapa 6 rodou com
+       --referencia mediana ou sem o demxba; veja gargalo_cmo\referencia_cmo.txt).
        Diferença < -1 $/MWh = o estado está MAIS BARATO que o vizinho: há um limite de rede
        entre os dois em algum ponto do caminho (não necessariamente na divisa). Dentro de
        ±1 $/MWh = mesmo preço. Também diz quanto do vertimento do estado (total e só o de
@@ -522,13 +529,14 @@ SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
    Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários
    GB), a carga por barra (demxba) e o vertimento (vergnd, envetu). Saídas em
    resultados_uf\sensibilidade_cmo.
-   (1) Refaz a classificação gargalo x excesso da etapa 6 trocando a referência do SIN:
-         etapa 6:  CMO do SIN = MEDIANA do CMO de todas as barras CA;
-         aqui:     CMO do SIN = média do CMO das barras CA PONDERADA PELA CARGA de cada barra
-                   (demxba), hora a hora e cenário a cenário: o "preço onde está o consumo".
+   (1) Faz a classificação gargalo x excesso com as duas referências do SIN, lado a lado:
+         mediana:    CMO do SIN = MEDIANA do CMO de todas as barras CA (etapas 6 e 9 até a v15);
+         ponderada:  CMO do SIN = média do CMO das barras CA PONDERADA PELA CARGA de cada barra
+                     (demxba), hora a hora e cenário a cenário: o "preço onde está o consumo"
+                     (a mesma que as etapas 6 e 9 usam desde a v16).
        Gargalo = CMO da barra da usina mais de 1 $/MWh abaixo da referência. Compara, por estado e
        para o Brasil, quanto do vertimento é gargalo com cada referência.
-   (2) CMO de cada estado (mediana das suas barras, como na etapa 6) e do SIN por hora do dia, com
+   (2) CMO de cada estado (mediana das suas barras, como na etapa 6 até a v15) e do SIN por hora do dia, com
        três médias: simples (todas as horas); ponderada pela carga do estado (preço médio da energia
        consumida); ponderada pelo vertimento do estado (preço quando o estado verteu, como nos
        gráficos das etapas 6, 7 e 9). Também o CMO do SIN nos momentos em que o estado verteu.

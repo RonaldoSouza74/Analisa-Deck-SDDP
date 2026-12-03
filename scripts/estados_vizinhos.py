@@ -1,8 +1,9 @@
 """Estado x vizinhos: diferença de CMO e fluxo real em cada divisa.
 
 (a) CMO de cada estado comparado com o de CADA estado vizinho e com o do SIN, hora a hora.
-    CMO do estado = mediana do CMO das barras CA do estado; CMO do SIN = mediana de todas as barras
-    (as mesmas séries que a etapa 6 grava em gargalo_cmo\\cmo_uf_horario.csv).
+    CMO do estado e CMO do SIN = as séries que a etapa 6 grava em gargalo_cmo\\cmo_uf_horario.csv:
+    desde a v16, média do CMO das barras CA ponderada pela carga (demxba); a mediana das barras se a
+    etapa 6 rodou com --referencia mediana ou sem o demxba (gargalo_cmo\\referencia_cmo.txt).
     diferença = CMO do estado - CMO do vizinho (ou do SIN):
       < -tolerância : o estado está MAIS BARATO que o vizinho (sobra energia de um lado da divisa que
                       não consegue passar para o outro: há um limite de rede entre os dois, em algum
