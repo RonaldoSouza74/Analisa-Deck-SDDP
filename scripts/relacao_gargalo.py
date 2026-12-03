@@ -7,7 +7,8 @@ situação da hora no estado:
 Linhas do gráfico:
   1) vertimento por gargalo e por excesso (MW médio);
   2) injeção líquida do estado (MW, positivo = exporta): mediana e faixa 5%-95%;
-  3) CMO ($/MWh): do estado (mediana das barras), do SIN (mediana de todas as barras) e dos
+  3) CMO ($/MWh): do estado e do SIN (pela referência da etapa 6: ponderado pela carga das barras
+     ou mediana das barras) e dos
      estados vizinhos para onde ele pode exportar (os de maior capacidade de divisa);
   4) para cada linha/transformador que mais limita o estado (de gargalo_linhas.py): fluxo real
      do SDDP em MW (mediana e faixa 5%-95%, positivo = saindo do estado ou do lado preso) e o
@@ -30,7 +31,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano                                                  # noqa: E402
-from gargalo_cmo import abrir, bloco, ler_tab                                         # noqa: E402
+from gargalo_cmo import abrir, bloco, ler_tab, TEXTO_REF, modo_referencia  # noqa: E402
 from gargalo_linhas import circuitos_do_ano, ler_horario_sddp, serie_ano              # noqa: E402
 from graficos_uf import ORDEM_UF, REGIAO_DA_UF, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa: E402
 
@@ -146,6 +147,7 @@ def main():
         idx = [i for i, u in enumerate(cols) if u in ORDEM_UF or u == '??']
         return {k: M[:, idx].sum(axis=1, keepdims=True) for k, M in dic.items()}, ['SIN']
     garg_sin, exc_sin = soma_ufs(garg), soma_ufs(exc)
+    TR = TEXTO_REF[modo_referencia(a.caso)]
 
     # --- leitura dos fluxos só dos circuitos escolhidos --------------------------------
     sel = {t: sorted({d['col'] for lst in escolha.values() for d in lst if d['tipo'] == t}) for t in col}
@@ -232,12 +234,12 @@ def main():
             # 3) CMO
             ax = axs[3, j]
             if cmo_sin is not None:
-                faixa(ax, horas, cmo_sin, hd, m, COR_SIN, 'SIN (mediana das barras)', largura=1.6, banda=False,
+                faixa(ax, horas, cmo_sin, hd, m, COR_SIN, TR['sin1'], largura=1.6, banda=False,
                       estilo='--')
             for k, u in enumerate(viz):
                 faixa(ax, horas, cmo_viz[u], hd, m, COR_VIZ[k], u, largura=1.3, banda=False)
             if cmo_uf is not None:
-                faixa(ax, horas, cmo_uf, hd, m, COR_UF, f'{uf} (mediana das barras)', largura=2.2)
+                faixa(ax, horas, cmo_uf, hd, m, COR_UF, TR['grupo1'].format(g=uf), largura=2.2)
             # 4) circuitos
             for i, d in enumerate(circs):
                 ax = axs[4 + i, j]
@@ -267,7 +269,8 @@ def main():
         axs[3, 0].set_ylabel('$/MWh')
         axs[2, 0].set_title('Injeção líquida do estado (MW, positivo = exporta) — mediana e faixa 5-95%',
                             loc='left', fontsize=8.5)
-        axs[3, 0].set_title('CMO ($/MWh) — estado, SIN e vizinhos (medianas); faixa = 5-95% do estado',
+        axs[3, 0].set_title(f'CMO ($/MWh, {TR["curto"]}) — estado, SIN e vizinhos (mediana das horas); faixa = 5-95% '
+                            'do estado',
                             loc='left', fontsize=8.5)
         axs[1, 2].legend(loc='upper right', fontsize=7.5, frameon=False)
         axs[3, 2].legend(loc='upper right', fontsize=7.5, frameon=False)

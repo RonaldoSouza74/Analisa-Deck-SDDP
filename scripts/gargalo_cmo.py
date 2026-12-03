@@ -6,7 +6,9 @@ chega ao limite, o CMO se separa: atrás do gargalo ele cai (há energia sobrand
 consegue sair) e do outro lado fica mais alto.
 
 Para cada hora, cenário e usina com vertimento:
-  CMO de referência = mediana do CMO de todas as barras CA naquela hora e cenário;
+  CMO de referência = CMO do SIN naquela hora e cenário: média do CMO das barras CA ponderada
+                      pela carga de cada barra (demxba; o preço onde está o consumo). Com
+                      --referencia mediana: mediana do CMO de todas as barras CA (como até a v15);
   diferença         = CMO da barra da usina - CMO de referência;
   GARGALO           = diferença < -tolerância  (a usina está atrás de um limite de rede);
   EXCESSO NO SISTEMA= caso contrário (o CMO é o mesmo do resto do sistema: sobra energia
@@ -69,6 +71,68 @@ def bloco(h, e, c):
     h0, h1 = h['horas'][e], h['horas'][e + 1]
     b = h['dados'][h0 * n_cen * n_ag:h1 * n_cen * n_ag].reshape(n_cen, h1 - h0, n_ag)
     return np.asarray(b[min(c, n_cen - 1)], dtype=np.float64)
+
+
+# ----------------------------------------------------------------------------
+# CMO de referência: ponderado pela carga das barras (padrão) ou mediana das barras
+# ----------------------------------------------------------------------------
+TEXTO_REF = {
+    'demanda': dict(sin='SIN (ponderado pela carga\ndas barras do SIN)', sin1='SIN (ponderado pela carga das barras)',
+                    grupo='{g} (ponderado pela carga\ndas barras {de})', grupo1='{g} (ponderado pela carga das barras)',
+                    defsin='média do CMO das barras do SIN ponderada pela carga de cada barra (o preço onde está o '
+                           'consumo)', curto='ponderado pela carga'),
+    'mediana': dict(sin='SIN (mediana de todas\nas barras do SIN)', sin1='SIN (mediana das barras)',
+                    grupo='{g} (mediana de todas\nas barras {de})', grupo1='{g} (mediana das barras)',
+                    defsin='mediana do CMO de todas as barras do SIN', curto='mediana'),
+}
+
+
+def modo_referencia(caso_ou_res):
+    """Referência usada na etapa 6 (gravada em gargalo_cmo\\referencia_cmo.txt); sem o arquivo = mediana."""
+    for base in (caso_ou_res, os.path.join(caso_ou_res, 'resultados_uf')):
+        arq = os.path.join(base, 'gargalo_cmo', 'referencia_cmo.txt')
+        if os.path.exists(arq):
+            with open(arq, encoding='utf-8') as f:
+                m = f.read().split()
+            if m and m[0] in TEXTO_REF:
+                return m[0]
+    return 'mediana'
+
+
+class Carga:
+    """Carga de cada barra do cmgbus (demxba), para o CMO ponderado pela carga. Sem demxba: None em .ok."""
+
+    def __init__(self, caso, cmg, avisar=True):
+        self.ok = False
+        dem = abrir(caso, 'demxba', obrigatorio=False)
+        if dem is None:
+            if avisar:
+                print('  AVISO: demxba não encontrado: CMO de referência pela mediana das barras')
+            return
+        if dem['horas'] != cmg['horas']:
+            print('  AVISO: demxba com horas diferentes do cmgbus: CMO de referência pela mediana das barras')
+            return
+        col_d = {n: i for i, n in enumerate(dem['nomes'])}
+        self.dcols = np.array([col_d.get(n, -1) for n in cmg['nomes']])
+        self.fator = 1000.0 if dem['unidade'].upper().startswith('GWH') else 1.0
+        self.dem = dem
+        self.ok = True
+
+    def matriz(self, e, c):
+        """horas x barras do cmgbus (MW, carga negativa = 0)."""
+        D = np.clip(bloco(self.dem, e, c)[:, np.clip(self.dcols, 0, None)] * self.fator, 0, None)
+        D[:, self.dcols < 0] = 0
+        return D
+
+
+def cmo_ponderado(P, D, cols):
+    """CMO das barras `cols` ponderado pela carga D (horas x barras); hora sem carga nessas barras = mediana."""
+    if D is None or len(cols) == 0:
+        return np.median(P[:, cols], axis=1) if len(cols) else np.full(P.shape[0], np.nan)
+    Pc, Dc = P[:, cols], D[:, cols]
+    dt = Dc.sum(axis=1)
+    med = np.median(Pc, axis=1)
+    return np.where(dt > 0, (Pc * Dc).sum(axis=1) / np.where(dt > 0, dt, 1), med)
 
 
 def hidro_por_unidades(caso):
@@ -177,6 +241,8 @@ def main():
     p.add_argument('--ano', type=int, default=2030)
     p.add_argument('--tolerancia', type=float, default=1.0,
                    help='diferença mínima de CMO ($/MWh) para considerar gargalo (padrão 1)')
+    p.add_argument('--referencia', choices=['demanda', 'mediana'], default='demanda',
+                   help='CMO do SIN e dos estados: ponderado pela carga das barras (padrão) ou mediana das barras')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     a = p.parse_args()
@@ -197,8 +263,12 @@ def main():
         anos = sorted({mes_ano(cmg, e)[1] for e in range(cmg['n_estagios'])})
         sys.exit(f'ERRO: a rodada não tem estágios de {a.ano}. Anos disponíveis: {anos}')
     n_cen = cmg['n_cen']
+    carga = Carga(a.caso, cmg) if a.referencia == 'demanda' else None
+    modo = 'demanda' if carga is not None and carga.ok else 'mediana'
+    with open(os.path.join(saida, 'referencia_cmo.txt'), 'w', encoding='utf-8') as f:
+        f.write(f'{modo}\nCMO de referência do SIN e dos estados: {TEXTO_REF[modo]["defsin"]}\n')
     print(f'Ano {a.ano}: estágios {estagios[0] + 1} a {estagios[-1] + 1}, {n_cen} cenários, '
-          f'tolerância {tol} $/MWh')
+          f'tolerância {tol} $/MWh; CMO do SIN = {TEXTO_REF[modo]["defsin"]}')
 
     # --- tabelas: barra de cada usina -------------------------------------------
     M = mapear_usinas(a, fontes, cmg)
@@ -249,7 +319,8 @@ def main():
         m = meses[k] - 1
         for c in range(n_cen):
             P = bloco(cmg, e, c)                                     # horas x barras
-            ref = np.median(P[:, ca_cols], axis=1)                   # horas
+            D = carga.matriz(e, c) if modo == 'demanda' else None
+            ref = cmo_ponderado(P, D, ca_cols)                       # horas
             ref_media[m] += ref.sum()
             nh = P.shape[0]
             hd = np.arange(nh) % 24
@@ -260,7 +331,7 @@ def main():
             for j_u, u in enumerate(ufs):
                 cu = cols_por_uf.get(u)
                 if cu is not None and len(cu):
-                    dif_uf[:, j_u] = np.median(P[:, cu], axis=1) - ref
+                    dif_uf[:, j_u] = cmo_ponderado(P, D, cu) - ref
             cmo_horario.append((e, c, np.column_stack([dif_uf + ref[:, None], ref])))
             Hd = np.zeros((24, nh))
             Hd[hd, np.arange(nh)] = 1                                # agrega horas -> hora do dia
@@ -338,7 +409,7 @@ def main():
     escrever_uf_horario('cmo_diferenca_uf_horario.csv', '$/MWh', dif_horario)
     ufs_sin = ufs + ['SIN']
     ufs, ufs_orig = ufs_sin, ufs
-    escrever_uf_horario('cmo_uf_horario.csv', '$/MWh', cmo_horario)   # colunas: estados + SIN (mediana do país)
+    escrever_uf_horario('cmo_uf_horario.csv', '$/MWh', cmo_horario)   # colunas: estados + SIN (referência)
     ufs = ufs_orig
 
     nomes_f = {'ren': 'renovavel', 'hid': 'hidro_turbinavel'}
@@ -479,8 +550,8 @@ def main():
                             Patch(color=COR_SIST, label='excesso no sistema (falta de demanda)')],
                    loc='upper left', ncol=2, fontsize=9, frameon=False,
                    bbox_to_anchor=(0.005, 1 - 0.42 / fig.get_figheight()))
-        fig.text(0.01, 0.004, f'Gargalo = CMO da barra da usina mais de {tol:g} $/MWh abaixo da mediana do CMO das '
-                 f'barras do SIN na mesma hora e cenário. Média de {n_cen} cenários. Sem a geração distribuída (MMGD/OMGD).',
+        fig.text(0.01, 0.004, f'Gargalo = CMO da barra da usina mais de {tol:g} $/MWh abaixo do CMO do SIN '
+                 f'({TEXTO_REF[modo]["curto"]}) na mesma hora e cenário. Média de {n_cen} cenários. Sem a geração distribuída (MMGD/OMGD).',
                  fontsize=7.5, color=TEXTO2)
         fig.tight_layout(rect=(0, 0.02, 1, 1 - 0.6 / fig.get_figheight()))
         fig.savefig(os.path.join(saida, f'gargalo_mensal_{nome}.png'), dpi=120)

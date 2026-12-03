@@ -3,8 +3,8 @@
 Para um subsistema (ex.: NE), uma hora do dia (ex.: 22 = 21h-22h) e uma fonte (renovável ou
 hidrelétrica), lista TODOS os momentos do ano (dia x cenário) em que alguma usina do subsistema
 verteu nessa hora, com:
-  usina, MW vertido, CMO da barra da usina (cmgbus), CMO do subsistema (mediana das barras do
-  subsistema), CMO do SIN (mediana de todas as barras) e a classificação
+  usina, MW vertido, CMO da barra da usina (cmgbus), CMO do subsistema e CMO do SIN (com a mesma
+  referência das etapas 6 e 9: ponderado pela carga das barras ou mediana) e a classificação
   (entre subsistemas / dentro do subsistema / excesso)
 e faz as contas que geram os pontos do gráfico:
   painel "CMO no momento em que verteu":  Σ(CMO x MW vertido) ÷ Σ MW vertido
@@ -24,7 +24,7 @@ from _base import pasta_base  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano                                            # noqa: E402
-from gargalo_cmo import abrir, bloco, mapear_usinas                             # noqa: E402
+from gargalo_cmo import abrir, bloco, mapear_usinas, Carga, cmo_ponderado, modo_referencia  # noqa: E402
 from gargalo_subsistema import ler_sistemas                                     # noqa: E402
 from graficos_uf import np                                                      # noqa: E402
 
@@ -77,6 +77,11 @@ def main():
     nomes_u = [usinas[j][0] for j in sel]
     estagios = [e for e in range(cmg['n_estagios']) if mes_ano(cmg, e)[1] == a.ano]
     n_cen = cmg['n_cen']
+    # mesma referência usada nas etapas 6 e 9 (gravada em gargalo_cmo\\referencia_cmo.txt)
+    modo = modo_referencia(a.caso)
+    carga = Carga(a.caso, cmg) if modo == 'demanda' else None
+    if carga is not None and not carga.ok:
+        modo, carga = 'mediana', None
     print(f'{len(sel)} usinas de {"renováveis (sem GD)" if f_ == "ren" else "hidrelétricas"} no subsistema {sub}; '
           f'{len(cols_sub)} barras no subsistema; hora {hora}; {len(estagios)} meses x {n_cen} cenários')
 
@@ -91,8 +96,9 @@ def main():
             n_vezes += len(r)
             V = bloco(fontes[f_], e, c)[r][:, cols_v] * 1000.0
             Pr = P[r]
-            ref = np.median(Pr[:, ca_cols], axis=1)
-            cne = np.median(Pr[:, cols_sub], axis=1)
+            Dr = carga.matriz(e, c)[r] if carga is not None else None
+            ref = cmo_ponderado(Pr, Dr, ca_cols)
+            cne = cmo_ponderado(Pr, Dr, cols_sub)
             for i_d, i_u in zip(*np.nonzero(V > 1e-6)):
                 cb = Pr[i_d, col_b[i_u]] if col_b[i_u] >= 0 else cne[i_d]
                 if cne[i_d] < ref[i_d] - tol:

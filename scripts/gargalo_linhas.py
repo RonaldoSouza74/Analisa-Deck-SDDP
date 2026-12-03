@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano, ids_subsistemas                           # noqa: E402
 from limites_uf import ler, situacao, em_operacao, SEM_LIMITE                   # noqa: E402
 from limites_uf import num as numero                                            # noqa: E402
-from gargalo_cmo import abrir, bloco, ler_tab                                   # noqa: E402
+from gargalo_cmo import abrir, bloco, ler_tab, TEXTO_REF, modo_referencia  # noqa: E402
 from graficos_uf import ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa: E402
 
 COR_LIM, COR_SOBRE = '#e34948', '#eda100'
@@ -137,6 +137,7 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
     lin = sorted(linhas_perfil, key=lambda r: int(r['hora']))
     e_sin = uf == 'SIN'
     onde = 'no SIN' if e_sin else 'no estado'
+    TR = TEXTO_REF[modo_referencia(a.caso)]
 
     def col(nome):
         return np.array([float(r[nome]) if r.get(nome) not in (None, '') else np.nan for r in lin])
@@ -180,13 +181,13 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
         ax.legend(**LEG)
     if e_sin:
         axs[2].plot(horas, col('cmo_sin'), color=TEXTO, linewidth=2.4, linestyle='--', marker='o', markersize=3,
-                    label='SIN (mediana de todas\nas barras do SIN)')
+                    label=TR['sin'])
         axs[2].set_ylabel('$/MWh')
         axs[2].legend(**LEG)
         axs[2].set_title('CMO médio do SIN por hora ($/MWh) — todas as horas do ano', loc='left', fontsize=10)
     else:
-        linhas_cmo(axs[2], col('cmo_estado'), f'{uf} (mediana de todas\nas barras do estado)', col('cmo_sin'),
-                   'SIN (mediana de todas\nas barras do SIN)', '')
+        linhas_cmo(axs[2], col('cmo_estado'), TR['grupo'].format(g=uf, de='do estado'), col('cmo_sin'),
+                   TR['sin'], '')
         axs[2].set_title(f'CMO médio por hora ($/MWh) — todas as horas do ano: {uf}, SIN e os 3 estados com maior '
                          f'capacidade de divisa com {uf}', loc='left', fontsize=10)
     # 4 e 5) CMO nas barras das usinas no momento em que verteram x SIN e vizinhos nos mesmos momentos

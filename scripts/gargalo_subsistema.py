@@ -4,9 +4,10 @@ Complementa o gargalo_cmo.py (que compara a barra de cada usina com o SIN e agre
 estado). Aqui a comparação é feita por SUBSISTEMA (sistem.dat: SE, SU, NE, NO, IT, AR, MA,
 BM, TP, PA, TA, IV, IM, XI):
 
-  CMO do subsistema = mediana do CMO (cmgbus) de todas as barras CA do subsistema, em cada
-                      hora e cenário (barras_uf.csv, coluna "subsistema", vinda do dbus.dat);
-  CMO do SIN        = mediana do CMO de todas as barras CA do país (o mesmo do gargalo_cmo).
+  CMO do subsistema = média do CMO (cmgbus) das barras CA do subsistema ponderada pela carga de
+                      cada barra (demxba), em cada hora e cenário (barras_uf.csv, coluna
+                      "subsistema", vinda do dbus.dat); com --referencia mediana: mediana das barras;
+  CMO do SIN        = o mesmo para todas as barras CA do país (igual ao gargalo_cmo).
 
 Para cada hora, cenário e usina com vertimento (vergnd sem a geração distribuída MMGD/OMGD,
 e envetu = vertimento turbinável das hidrelétricas), a usina pertence ao subsistema da sua
@@ -50,7 +51,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano                                            # noqa: E402
 from limites_uf import ler, SEM_LIMITE                                         # noqa: E402
 from limites_uf import num as numero                                            # noqa: E402
-from gargalo_cmo import abrir, bloco, ler_tab, mapear_usinas                    # noqa: E402
+from gargalo_cmo import abrir, bloco, ler_tab, mapear_usinas, Carga, cmo_ponderado, TEXTO_REF  # noqa: E402
 from gargalo_linhas import circuitos_do_ano, quantil_hist                       # noqa: E402
 from graficos_uf import MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np             # noqa: E402
 
@@ -157,6 +158,8 @@ def main():
                    help='diferença mínima de CMO ($/MWh) para considerar gargalo (padrão 1)')
     p.add_argument('--carregamento', type=float, default=99.0,
                    help='%% do limite a partir do qual um circuito está no limite (padrão 99)')
+    p.add_argument('--referencia', choices=['demanda', 'mediana'], default='demanda',
+                   help='CMO do SIN e dos subsistemas: ponderado pela carga das barras (padrão) ou mediana')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     a = p.parse_args()
@@ -183,6 +186,9 @@ def main():
         anos = sorted({mes_ano(cmg, e)[1] for e in range(cmg['n_estagios'])})
         sys.exit(f'ERRO: a rodada não tem estágios de {a.ano}. Anos disponíveis: {anos}')
     n_cen = cmg['n_cen']
+    carga = Carga(a.caso, cmg) if a.referencia == 'demanda' else None
+    modo = 'demanda' if carga is not None and carga.ok else 'mediana'
+    print(f'  CMO do SIN e dos subsistemas: {TEXTO_REF[modo]["defsin"]}')
     print(f'Ano {a.ano}: estágios {estagios[0] + 1} a {estagios[-1] + 1}, {n_cen} cenários, '
           f'tolerância {tol} $/MWh')
 
@@ -298,12 +304,13 @@ def main():
         m = meses[k_e] - 1
         for c in range(n_cen):
             P = bloco(cmg, e, c)
-            ref = np.median(P[:, ca_cols], axis=1)
+            D = carga.matriz(e, c) if modo == 'demanda' else None
+            ref = cmo_ponderado(P, D, ca_cols)
             nh = P.shape[0]
             hd = np.arange(nh) % 24
             Hd = np.zeros((24, nh))
             Hd[hd, np.arange(nh)] = 1
-            Ps = np.column_stack([np.median(P[:, cs_], axis=1) if len(cs_) else ref for cs_ in cols_sub])
+            Ps = np.column_stack([cmo_ponderado(P, D, cs_) if len(cs_) else ref for cs_ in cols_sub])
             cmo_hor.append((e, c, np.column_stack([Ps, ref])))
             cnt_h += Hd.sum(axis=1)
             cmo_sin_h += Hd @ ref
@@ -530,7 +537,7 @@ def main():
                    bbox_to_anchor=(0.005, 1 - 0.42 / fig.get_figheight()))
         fig.suptitle(f'Vertimento por subsistema: gargalo entre subsistemas × dentro do subsistema × excesso, {a.ano}',
                      x=0.01, y=1 - 0.12 / fig.get_figheight(), ha='left', fontsize=13, fontweight='bold')
-        fig.text(0.01, 0.005, f'Entre subsistemas = CMO do subsistema (mediana das suas barras) mais de {tol:g} $/MWh '
+        fig.text(0.01, 0.005, f'Entre subsistemas = CMO do subsistema ({TEXTO_REF[modo]["curto"]}) mais de {tol:g} $/MWh '
                  'abaixo do CMO do SIN; dentro = subsistema no preço do SIN e barra da usina abaixo do subsistema. '
                  'Sem a geração distribuída (MMGD/OMGD).', fontsize=7.5, color=TEXTO2)
         fig.subplots_adjust(left=0.13, right=0.98, top=1 - 0.9 / fig.get_figheight(), bottom=0.9 / fig.get_figheight(),
@@ -602,8 +609,8 @@ def main():
             ax.legend(**LEG)
         extra = [(CORES_VIZ[v_], ':', cmo_sub_h[o] / n_dia, f'{ids[o]} ({sis[o][1]})')
                  for v_, (o, q) in enumerate(viz[k])]
-        linhas_cmo(axs[2], cmo_sub_h[k] / n_dia, f'{ids[k]} (mediana das\nbarras do subsistema)', cmo_sin_h / n_dia,
-                   'SIN (mediana de todas\nas barras do SIN)', extra)
+        linhas_cmo(axs[2], cmo_sub_h[k] / n_dia, TEXTO_REF[modo]['grupo'].format(g=ids[k], de='do subsistema'),
+                   cmo_sin_h / n_dia, TEXTO_REF[modo]['sin'], extra)
         axs[2].set_title(f'CMO médio por hora ($/MWh) — todas as horas: {ids[k]}, SIN e subsistemas ligados ao {ids[k]}',
                          loc='left', fontsize=10)
         for ax, (f_, rot) in zip(axs[3:5], FONTES):

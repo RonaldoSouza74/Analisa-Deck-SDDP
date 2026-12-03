@@ -33,7 +33,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
      de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
      comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
 
-Ele roda as 15 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 17 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -112,8 +112,14 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
 6. rodar_gargalo.bat  -> gargalo_cmo.py
    Separa o vertimento em GARGALO DE TRANSMISSÃO x EXCESSO NO SISTEMA (baixa demanda):
    em cada hora e cenário, se o custo marginal (cmgbus) da barra da usina está mais de
-   1 $/MWh abaixo da mediana do custo marginal das barras do SIN, a usina está atrás de
-   um limite de rede (gargalo); senão, o vertimento é por sobra de energia no sistema.
+   1 $/MWh abaixo do CMO do SIN, a usina está atrás de um limite de rede (gargalo); senão, o
+   vertimento é por sobra de energia no sistema.
+   CMO DO SIN (desde a v16) = média do CMO das barras CA PONDERADA PELA CARGA de cada barra
+   (demxba): o preço onde está o consumo. O CMO de cada estado é a mesma conta com as barras do
+   estado. Até a v15 era a MEDIANA das barras; para usar a mediana: --referencia mediana.
+   Sem o demxba na pasta do caso, usa a mediana (avisa na tela). A referência usada fica gravada
+   em gargalo_cmo\referencia_cmo.txt e os gráficos das etapas 7, 8 e 9 e as apresentações
+   escrevem o nome certo.
    A geração distribuída (usinas MMGD = GD solar e OMGD = outras GD) fica FORA dessa conta,
    e portanto fora de todos os gráficos e tabelas de gargalo x excesso (etapas 6 a 9): na
    operação real ela não é cortada (no deck ela só tem custo de corte 11 $/MWh, contra 10
@@ -209,6 +215,8 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    Opção: --circuitos N (quantas linhas/trafos por estado; padrão 4).
 
 9. rodar_gargalo_subsistema.bat  -> gargalo_subsistema.py
+   (desde a v16, o CMO do SIN e o de cada subsistema são ponderados pela carga das barras, como
+   na etapa 6; --referencia mediana volta à mediana)
    Mesma ideia da etapa 6, mas por SUBSISTEMA (os 14 do sistem.dat: SE, SU, NE, NO, IT, AR, MA,
    BM, TP, PA, TA, IV, IM, XI). CMO do subsistema = mediana do CMO de todas as barras CA do
    subsistema; CMO do SIN = mediana de todas as barras do país. Cada usina pertence ao
@@ -438,7 +446,7 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    Opções: --tolerancia 1 ($/MWh), --sem-fluxo.
 
 14. rodar_classificacao_vertimento.bat  -> classificacao_vertimento.py
-   Classificação do vertimento em DUAS ETAPAS, usina por usina, hora a hora e cenário a cenário
+   Classificação do vertimento em TRÊS ETAPAS, usina por usina, hora a hora e cenário a cenário
    (renovável sem GD e vertimento turbinável das hidrelétricas):
      1ª etapa (rede elétrica): CMO da barra da usina x CMO do SIN PONDERADO PELA DEMANDA
         (soma do CMO x carga de cada barra / carga total, barras CA com carga no demxba).
@@ -449,7 +457,11 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
         Lado preso: com a soma no limite superior, os estados do lado de origem; no inferior, os do
         lado de destino (pelas pontas dos circuitos da soma, como na etapa 12). É uma aproximação por
         estado: todas as usinas do estado do lado preso contam como atrás da soma.
-     O resto -> EXCESSO (nem o CMO nem as somas mostram restrição).
+     3ª etapa (o que sobra): CMO do SIN (ponderado) no momento até 20 $/MWh (--limite-excesso,
+        perto do custo de corte das renováveis) -> EXCESSO NO SISTEMA (sobra energia de verdade);
+        acima disso -> RESTRIÇÃO OPERATIVA: não sobra energia, mas a usina verte obrigada por uma
+        regra que não aparece no CMO (defluência mínima, hidrograma, limite de geração, rampa).
+        Ex.: hidrelétricas vertendo à noite com o CMO do SIN a ~240 $/MWh.
    Também conta o gargalo de rede que coincide com soma no limite (confirmado pelas duas etapas).
    Precisa: cmgbus, demxba, vergnd, envetu, sumcir e cmgsuc (.hdr/.bin); csumcirc.dat,
    sumcircelements.dat, sumcircub_b004m.dat, sumcirclb_b004m.dat e hrbmap??.dat do deck. Sem o sumcir,
@@ -468,9 +480,30 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
                                        por hora do dia (MW médio) e mês a mês (GWh), com os valores
      somas_responsaveis.png            vertimento coincidente com cada soma e % das horas no limite
    O .bat pergunta se é para refazer só os gráficos (sem ler os .bin) quando os CSVs já existem.
-   Opções: --tolerancia 1 ($/MWh), --carregamento 99 (%), --so-graficos.
+   Opções: --tolerancia 1 ($/MWh), --carregamento 99 (%), --limite-excesso 20 ($/MWh), --so-graficos.
 
-15. rodar_graficos_tabelas.bat  -> graficos_tabelas.py
+15. rodar_diagnostico_hidro.bat  -> diagnostico_hidro.py
+   As hidrelétricas com mais vertimento turbinável (--usinas 12), hora a hora e cenário a cenário:
+   geração (gerhid) x potência disponível (pothid): a turbina estava livre quando verteu?;
+   vazão turbinada e vertida (qturbi, qverti) x turbinamento máximo e defluência mínima do deck;
+   CMO da barra e do SIN (etapa 6) quando verte; e as regras do deck que citam a usina:
+   restrições de geração (resger, genctr), defluência máxima/mínima em função do volume
+   (genctr_int_terms), retirada de água mês a mês (riegme, ex.: hidrograma de Belo Monte).
+   Precisa: envetu, gerhid, cmgbus (.hdr/.bin) e, se houver, pothid, qturbi, qverti; a etapa 6.
+   Saídas em resultados_uf\diagnostico_hidro: diagnostico_hidro_resumo.csv/.png,
+   diagnostico_hidro_mensal.csv, diagnostico_hidro_horario.csv, por_usina\hidro_<usina>.png.
+
+16. rodar_diagnostico_termicas.bat  -> diagnostico_termicas.py
+   Térmicas nas horas com vertimento por EXCESSO no SIN (> 100 MW, --limiar-sin): geração do SDDP
+   (gerter) separada em DENTRO do mínimo obrigatório de cada usina (o maior entre a inflexibilidade
+   do mês, gmme04??.dat, e o GerMin do ctermi/mtermi) e ACIMA dele; junto com o requisito de reserva
+   hora a hora (restrição genérica "Reserva" do genctr.dat, valores do genctr_h.dat), quando existir.
+   Precisa: gerter (.hdr/.bin); ctermi, mtermi, gmme04, hrbmap, genctr e genctr_h do deck; a etapa 6.
+   Saídas em resultados_uf\diagnostico_termicas: termicas_resumo.csv (cada usina),
+   termicas_SIN_horario.csv, termicas_SIN_mensal.csv, termicas_SIN.png (por hora e mês),
+   termicas_acima_do_minimo.png (as que mais geram acima do mínimo).
+
+17. rodar_graficos_tabelas.bat  -> graficos_tabelas.py
    Gráficos das tabelas .csv das outras etapas que ainda não tinham gráfico (só lê os CSVs).
    Saídas em resultados_uf\graficos_tabelas:
      usinas_que_mais_vertem.png  renováveis e hidrelétricas com mais vertimento, por causa
@@ -523,7 +556,9 @@ SIN COMPLETO
      etapa 10: balanco_sin\balanco_SIN.png
      etapa 11: baterias\bateria_SIN.png e baterias_resumo_sin.csv
      etapa 14: classificacao_vertimento\funil_SIN.png e classificacao_SIN.png
-     etapa 15: graficos_tabelas (SIN em todos os gráficos)
+     etapa 15: diagnostico_hidro (as hidrelétricas do SIN que mais vertem)
+     etapa 16: diagnostico_termicas\termicas_SIN.png
+     etapa 17: graficos_tabelas (SIN em todos os gráficos)
    SITUAÇÃO DA HORA NO SIN: nos estados, a hora conta "com vertimento" com mais de 1 MW. No SIN
    inteiro quase toda hora tem 1 MW vertido em algum lugar; por isso, no balanço (etapa 10) e na
    relação (etapa 8) do SIN o limite é 100 MW (opção --limiar-sin).

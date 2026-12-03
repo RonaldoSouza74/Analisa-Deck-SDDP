@@ -17,7 +17,7 @@ Não altera a etapa 6 (gargalo_cmo.py); grava em resultados_uf\\sensibilidade_cm
                               energia consumida (custo médio para quem compra);
       ponderado pelo vertimento  soma(CMO x MW vertido no estado) / soma(MW vertido): o preço nos
                               momentos em que o estado jogou energia fora (o mesmo da etapa 6).
-    CMO do estado = mediana das barras CA do estado (como na etapa 6).
+    CMO do estado = mediana das barras CA do estado (como nas etapas 6 e 9 até a v15).
 
 Uso:
   python sensibilidade_cmo.py "<pasta do caso>" [--ano 2030] [--tolerancia 1]
@@ -293,7 +293,7 @@ def figura_classificacao(cls, saida, tol):
         y = np.arange(len(rs))[::-1]
         pm = np.nan_to_num([_num(r['pct_gargalo_ref_mediana']) for r in rs])
         pdm = np.nan_to_num([_num(r['pct_gargalo_ref_ponderada_demanda']) for r in rs])
-        ax.barh(y + 0.2, pm, height=0.38, color=COR_MED, label='referência = mediana das barras do SIN (etapa 6)')
+        ax.barh(y + 0.2, pm, height=0.38, color=COR_MED, label='referência = mediana das barras do SIN (etapas 6 e 9 até a v15)')
         ax.barh(y - 0.2, pdm, height=0.38, color=COR_DEM, label='referência = CMO do SIN ponderado pela demanda')
         for yy, a_, b_ in zip(y, pm, pdm):
             ax.text(max(a_, b_) + 0.5, yy, f'{a_:.1f} → {b_:.1f}'.replace('.', ','), va='center', fontsize=7,
@@ -320,7 +320,7 @@ def figura_referencia(ref, saida, tol):
     fig, axs = plt.subplots(2, 1, figsize=(13, 8.5))
     ax = axs[0]
     ax.plot(horas, g('cmo_sin_mediana_medio'), color=COR_MED, linewidth=2.2, marker='o', markersize=3.5,
-            label='mediana das barras (etapa 6)')
+            label='mediana das barras (etapas 6 e 9 até a v15)')
     ax.plot(horas, g('cmo_sin_ponderado_demanda_medio'), color=COR_DEM, linewidth=2.2, marker='s', markersize=3.5,
             linestyle='--', label='ponderado pela demanda das barras')
     ax.set_title('CMO do SIN por hora do dia ($/MWh): média de todos os dias e cenários', loc='left', fontsize=10)

@@ -24,11 +24,13 @@ import csv
 import datetime
 import json
 import os
+import re
 import sys
 from _base import pasta_base  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, GRADE, FUNDO, plt, np            # noqa: E402
+from gargalo_cmo import modo_referencia                                           # noqa: E402
 
 try:
     from pptx import Presentation
@@ -427,6 +429,13 @@ def main():
 
     print('Lendo os números dos CSVs...')
     N = numeros(res)
+    ref_dem = modo_referencia(res) == 'demanda'
+    TXT_SIN = ('• CMO do SIN = média do CMO das barras do SIN ponderada pela carga de cada barra (soma de CMO × carga ÷ '
+               'carga total): o preço onde está o consumo. Barras sem carga (subestações coletoras de usinas) não puxam '
+               'a referência.' if ref_dem else
+               '• CMO do SIN = mediana do CMO de todas as barras do SIN (metade das barras acima, metade abaixo). '
+               'Representa o preço do sistema sem ser puxado por poucas barras com valores extremos.')
+    TXT_GRUPO = 'ponderado pela carga das barras' if ref_dem else 'mediana das barras'
     if 'uf' not in N:
         print('  AVISO: sem gargalo_cmo\\vertimento_causa_uf_mensal.csv (etapa 6): os números principais ficam de fora')
     print('Gerando o mapa e o gráfico de tecnologia...')
@@ -495,10 +504,9 @@ def main():
         notas='CMO de cada barra: arquivo cmgbus do SDDP. Barra de cada usina: busconnection.dat e hydrounit??.dat.')
     D.texto('Como cada MW vertido é classificado', [
         '• A classificação é feita em cada hora, em cada cenário e para cada usina que verteu.',
-        '• CMO do SIN = mediana do CMO de todas as barras do SIN (metade das barras acima, metade abaixo). Representa o '
-        'preço do sistema sem ser puxado por poucas barras com valores extremos.',
+        TXT_SIN,
         '• Por estado: CMO da barra da usina abaixo do CMO do SIN → GARGALO (vermelho); igual → EXCESSO (cinza).',
-        '• Por subsistema: CMO do subsistema (mediana das barras do subsistema) abaixo do SIN → gargalo ENTRE '
+        f'• Por subsistema: CMO do subsistema ({TXT_GRUPO} do subsistema) abaixo do SIN → gargalo ENTRE '
         'subsistemas (vermelho): o subsistema inteiro está preso. Subsistema no preço do SIN, mas a barra da usina abaixo '
         'do subsistema → gargalo DENTRO do subsistema (laranja): só a rede perto da usina está no limite. Nenhum dos '
         'dois → EXCESSO (cinza).',
@@ -574,8 +582,9 @@ def main():
     # C2. classificação em duas etapas (CMO ponderado pela demanda + somas de circuitos)
     cls = ler_csv(os.path.join(res, 'classificacao_vertimento', 'classificacao_resumo.csv')) or []
     if cls:
-        D.secao('Gargalo de rede, soma de circuitos ou excesso', 'Classificação do vertimento em duas etapas')
-        D.texto('Como cada MW vertido é classificado em duas etapas', [
+        D.secao('Gargalo de rede, soma de circuitos, excesso ou restrição operativa',
+                'Classificação do vertimento em três etapas')
+        D.texto('Como cada MW vertido é classificado em três etapas', [
             '• 1ª etapa (rede elétrica): o CMO da barra da usina é comparado com o CMO do SIN PONDERADO PELA DEMANDA '
             '(soma do CMO × carga de cada barra ÷ carga total: o preço onde está o consumo). Mais de 1 $/MWh abaixo → '
             'GARGALO DE REDE.',
@@ -584,22 +593,58 @@ def main():
             'da usina está do lado preso dela → GARGALO POR SOMA DE CIRCUITOS.',
             '• Lado preso: com a soma no limite superior, os estados do lado de origem; no inferior, os do lado de '
             'destino (pelas pontas dos circuitos da soma). É uma aproximação por estado.',
-            '• Nenhuma das duas → EXCESSO: sobra energia no sistema.',
+            '• 3ª etapa, para o que sobra: CMO do SIN no momento até 20 $/MWh (perto do custo de corte das renováveis) → '
+            'EXCESSO NO SISTEMA (sobra energia de verdade). Acima disso → RESTRIÇÃO OPERATIVA: não sobra energia, mas a '
+            'usina verte obrigada por uma regra que não aparece no CMO (defluência mínima, hidrograma, limite de geração).',
             '• Vertimento renovável sem a geração distribuída e vertimento turbinável das hidrelétricas.'])
         sin_ = [r for r in cls if r['tipo'] == 'SIN']
         t_ = sum(fnum(r['total_GWh']) for r in sin_)
         if t_ > 0:
             g1_ = sum(fnum(r['gargalo_rede_GWh']) for r in sin_)
             g2_ = sum(fnum(r['gargalo_soma_circuitos_GWh']) for r in sin_)
-            tit = (f'{br(pct(g1_, t_))}% do vertimento é gargalo de rede, {br(pct(g2_, t_), 1)}% gargalo por soma de '
-                   f'circuitos e {br(pct(t_ - g1_ - g2_, t_))}% excesso')
+            op_ = sum(fnum(r.get('restricao_operativa_GWh')) for r in sin_)
+            tit = (f'{br(pct(g1_, t_))}% gargalo de rede, {br(pct(g2_, t_), 1)}% soma de circuitos, '
+                   f'{br(pct(t_ - g1_ - g2_ - op_, t_))}% excesso no sistema e {br(pct(op_, t_))}% restrição operativa')
         else:
-            tit = 'Classificação do vertimento em duas etapas'
+            tit = 'Classificação do vertimento em três etapas'
         D.imagem(tit, 'classificacao_vertimento/funil_SIN.png')
         D.imagem('SIN: classificação por hora do dia e mês a mês', 'classificacao_vertimento/classificacao_SIN.png')
         D.imagem('Classificação por subsistema', 'classificacao_vertimento/classificacao_subsistemas.png')
         D.imagem('Classificação por estado', 'classificacao_vertimento/classificacao_estados.png')
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
+
+    # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
+    dh = ler_csv(os.path.join(res, 'diagnostico_hidro', 'diagnostico_hidro_resumo.csv')) or []
+    dt = os.path.exists(os.path.join(res, 'diagnostico_termicas', 'termicas_SIN.png'))
+    if dh or dt:
+        D.secao('Por que hidrelétricas vertem e térmicas geram', 'Diagnóstico com as saídas do SDDP e as regras do deck')
+    if dh:
+        D.texto('Como ler o diagnóstico das hidrelétricas', [
+            '• Vertimento turbinável (envetu) = água que passou pelo vertedouro com turbina disponível.',
+            '• Turbina livre = geração abaixo de 98% da potência disponível (pothid) naquela hora.',
+            '• CMO do SIN quando verte: baixo (perto do custo de corte) = sobra energia (excesso); alto = o sistema '
+            'precisava da energia e a água foi liberada por alguma regra (restrição operativa).',
+            '• Regras do deck que citam a usina: restrições de geração (resger, genctr), limites de defluência em função '
+            'do volume (genctr_int), retirada de água mês a mês (riegme, ex.: hidrograma de Belo Monte) e defluência '
+            'mínima (chidro).'])
+        D.imagem('Hidrelétricas que mais vertem água turbinável', 'diagnostico_hidro/diagnostico_hidro_resumo.png')
+        for r in dh[:3]:
+            arq = 'diagnostico_hidro/por_usina/hidro_' + (re.sub(r'[^A-Za-z0-9_-]+', '_', r['usina'].strip()).strip('_')
+                                                           or 'usina') + '.png'
+            D.imagem(f'{r["usina"]}: {br(fnum(r["vertimento_turbinavel_GWh"]))} GWh vertidos, '
+                     f'{br(fnum(r["pct_horas_vertendo_com_turbina_livre"]))}% das horas vertendo com turbina livre', arq)
+    if dt:
+        D.texto('Como ler o diagnóstico das termelétricas', [
+            '• Mínimo obrigatório de cada térmica = o maior entre a inflexibilidade do mês (gmme04??.dat) e o GerMin '
+            '(ctermi/mtermi). É geração que o SDDP não pode desligar.',
+            '• Nas horas com vertimento por excesso no SIN, a geração térmica é separada em: dentro do mínimo obrigatório '
+            '(amarelo) e acima dele (vermelho).',
+            '• Geração acima do mínimo com vertimento por excesso precisa de outra explicação: requisito de reserva '
+            '(restrição genérica "Reserva", linha roxa) ou necessidade local da rede.'])
+        D.imagem('Termelétricas nas horas com vertimento por excesso: geração × mínimo obrigatório',
+                 'diagnostico_termicas/termicas_SIN.png')
+        D.imagem('Térmicas que mais geram acima do mínimo nas horas com excesso',
+                 'diagnostico_termicas/termicas_acima_do_minimo.png')
 
     # D. subsistemas
     D.secao('Subsistemas', 'CMO de cada subsistema × CMO do SIN e intercâmbio entre subsistemas')
@@ -659,7 +704,7 @@ def main():
         'Todos os painéis têm a hora do dia no eixo x (1 = 00h–01h) e são médias de todos os dias e cenários do ano.',
         '1. Vertimento renovável por hora (MW médio): vermelho = gargalo de transmissão, cinza = excesso no sistema.',
         '2. O mesmo para o vertimento turbinável das hidrelétricas.',
-        '3. CMO por hora em todas as horas: estado (azul, mediana das barras do estado), SIN (preto tracejado) e os 3 '
+        f'3. CMO por hora em todas as horas: estado (azul, {TXT_GRUPO} do estado), SIN (preto tracejado) e os 3 '
         'estados com maior capacidade de divisa (pontilhados).',
         '4 e 5. CMO só nos momentos em que houve vertimento, renovável e hidrelétrico, com peso pelo MW vertido: '
         'barras das usinas que verteram (azul) × SIN e estados de divisa. Faixa rosa = barras abaixo do SIN.',

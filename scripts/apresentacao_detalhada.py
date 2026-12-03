@@ -27,6 +27,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from apresentacao import Deck, numeros, br, NOME_UF, LER_BAT, LER_BAT_RED, TEXTO_BATERIAS   # noqa: E402
 from graficos_uf import ORDEM_UF                                                  # noqa: E402
+from gargalo_cmo import modo_referencia                                           # noqa: E402
 
 # --- textos de explicação de cada tipo de gráfico ------------------------------------
 LER = {
@@ -132,6 +133,7 @@ def main():
     saida = a.saida or os.path.join(res, 'apresentacao')
     os.makedirs(saida, exist_ok=True)
     N = numeros(res)
+    ref_txt = 'ponderado pela carga das barras' if modo_referencia(res) == 'demanda' else 'mediana das barras'
     D = Deck(res, saida)
     gl = os.path.join(res, 'gargalo_linhas')
 
@@ -153,8 +155,8 @@ def main():
         '• Circuitos: monitorados no limite, com mais vertimento coincidente, e não monitorados acima de 100%.',
         '• Baterias: carga, descarga e quanto do vertimento absorveram, no SIN, em cada subsistema e estado.',
         '• Ordem: SIN completo → Brasil → subsistemas → estados (do maior para o menor vertimento).',
-        '• Gargalo (estado) = CMO da barra da usina mais de 1 $/MWh abaixo do CMO do SIN (mediana das barras).',
-        '• Gargalo entre subsistemas = CMO do subsistema (mediana das suas barras) abaixo do SIN.',
+        f'• Gargalo (estado) = CMO da barra da usina mais de 1 $/MWh abaixo do CMO do SIN ({ref_txt}).',
+        f'• Gargalo entre subsistemas = CMO do subsistema ({ref_txt} do subsistema) abaixo do SIN.',
         '• Vertimento sem a geração distribuída (MMGD/OMGD). Só dados de entrada e saída do SDDP.'])
 
     # --- SIN completo ----------------------------------------------------------------------
@@ -168,9 +170,9 @@ def main():
              lateral=LER['tecnologia'])
     D.texto('Baterias: como medimos o que elas absorvem', TEXTO_BATERIAS)
     D.imagem('SIN completo: baterias', 'baterias/bateria_SIN.png', lateral=LER_BAT)
-    D.imagem('SIN completo: classificação do vertimento em duas etapas (CMO ponderado + somas de circuitos)',
+    D.imagem('SIN completo: classificação do vertimento em três etapas (CMO ponderado, somas de circuitos, CMO do SIN)',
              'classificacao_vertimento/funil_SIN.png')
-    D.imagem('SIN completo: gargalo de rede, soma de circuitos e excesso por hora e por mês',
+    D.imagem('SIN completo: gargalo de rede, soma de circuitos, excesso e restrição operativa por hora e mês',
              'classificacao_vertimento/classificacao_SIN.png')
     D.imagem('SIN completo: vertimento, CMO e linhas por hora do dia', 'gargalo_linhas/por_estado/estado_SIN.png')
     D.imagem('SIN completo: situação de cada hora', 'relacao_gargalo/relacao_SIN.png')
@@ -219,7 +221,7 @@ def main():
                  fonte=f'balanco_subsistema\\balanco_{k}.png', partes=2)
         D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_subsistema', f'bateria_{k}.png'),
                  lateral=LER_BAT, fonte=f'baterias\\por_subsistema\\bateria_{k}.png')
-        D.imagem(f'{onde}: gargalo de rede, soma de circuitos e excesso',
+        D.imagem(f'{onde}: gargalo de rede, soma de circuitos, excesso e restrição operativa',
                  os.path.join(res, 'classificacao_vertimento', 'por_subsistema', f'classificacao_{k}.png'),
                  fonte=f'classificacao_vertimento\\por_subsistema\\classificacao_{k}.png')
         circuitos(pasta_cs, f'{k}_', onde)
@@ -239,7 +241,7 @@ def main():
                  fonte=f'balanco_uf\\balanco_{u}.png', partes=2)
         D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_estado', f'bateria_{u}.png'),
                  lateral=LER_BAT, fonte=f'baterias\\por_estado\\bateria_{u}.png')
-        D.imagem(f'{onde}: gargalo de rede, soma de circuitos e excesso',
+        D.imagem(f'{onde}: gargalo de rede, soma de circuitos, excesso e restrição operativa',
                  os.path.join(res, 'classificacao_vertimento', 'por_estado', f'classificacao_{u}.png'),
                  fonte=f'classificacao_vertimento\\por_estado\\classificacao_{u}.png')
         circuitos(pasta_cu, f'{u}_', onde)

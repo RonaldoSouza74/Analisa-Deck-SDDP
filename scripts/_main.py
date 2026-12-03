@@ -32,12 +32,15 @@ import estados_vizinhos                                                         
 import sensibilidade_cmo                                                          # noqa: E402
 import classificacao_vertimento                                                   # noqa: E402
 import graficos_tabelas                                                           # noqa: E402
+import diagnostico_hidro                                                          # noqa: E402
+import diagnostico_termicas                                                       # noqa: E402
 
 FERRAMENTAS = {m.__name__: m for m in (
     agrega_saidas_uf, limites_uf, graficos_uf, analise_semana_carga, margem_barras,
     gargalo_cmo, gargalo_linhas, relacao_gargalo, gargalo_subsistema, balanco_uf,
     apresentacao, apresentacao_detalhada, exemplo_cmo, barras_uf, baterias, somas_circuitos,
-    estados_vizinhos, sensibilidade_cmo, classificacao_vertimento, graficos_tabelas)}
+    estados_vizinhos, sensibilidade_cmo, classificacao_vertimento, graficos_tabelas,
+    diagnostico_hidro, diagnostico_termicas)}
 
 
 class _Tee:
