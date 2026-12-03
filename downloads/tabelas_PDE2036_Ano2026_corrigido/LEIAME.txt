@@ -1,0 +1,13 @@
+TABELAS DE ESTADO DO DECK PDE 2036 - ANO 2026 (CASO CORRIGIDO)
+
+Geradas com barras_uf.py a partir dos .dat do caso corrigido (Dat.zip enviado em 02/12/2026).
+Sao as mesmas que o rodar_tabelas_uf.bat geraria com esse deck.
+
+Como usar: copie os 5 arquivos .csv para a pasta dos programas (onde estao os rodar_*.bat),
+substituindo os que estiverem la, e rode o rodar_tudo.bat desde a etapa 1.
+
+  barras_uf.csv             13.398 barras (13.326 CA + 72 CC) com estado e subsistema
+  usinas_renovaveis_uf.csv  6.624 usinas renovaveis com tecnologia, barra e estado
+  conexoes_usinas_uf.csv    7.016 conexoes de usinas (renovaveis, hidreletricas e termicas)
+  cargas_uf.csv             3.469 cargas com estado
+  resumo_uf.csv             resumo por estado
