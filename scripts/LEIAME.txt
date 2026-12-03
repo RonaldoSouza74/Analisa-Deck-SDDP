@@ -19,6 +19,9 @@ O QUE PRECISA
 
 Os .bat e .py devem ficar todos nesta mesma pasta, junto com as tabelas
 barras_uf.csv, usinas_renovaveis_uf.csv e limites_uf.csv e o mapa_uf.json.
+As tabelas que vêm no pacote (a partir da v16) são do deck PDE 2036 - ano 2026 CORRIGIDO
+(Dat.zip de 02/12/2026). Para outro deck, gere as tabelas dele com o rodar_tabelas_uf.bat
+(e o limites_uf.csv com o rodar_limites.bat) antes de rodar o rodar_tudo.bat.
 
 
 JEITO MAIS SIMPLES: RODAR TUDO DE UMA VEZ
