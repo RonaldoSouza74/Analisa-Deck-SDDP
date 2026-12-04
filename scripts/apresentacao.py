@@ -615,7 +615,13 @@ def main():
         D.imagem('Classificação por subsistema', 'classificacao_vertimento/classificacao_subsistemas.png')
         D.imagem('Classificação por estado', 'classificacao_vertimento/classificacao_estados.png')
         D.imagem('Mapa: tipo de curtailment em cada estado', 'mapas/mapa_tipo_curtailment.png',
-                 notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os quatro tipos da classificação.')
+                 notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os tipos da classificação, com o '
+                       'gargalo separado em só de rede (CMO), rede e soma de circuitos coincidentes e só por soma.')
+        D.imagem('Mapa: gargalo só de rede, só por soma de circuitos e os dois juntos', 'mapas/mapa_gargalos.png',
+                 notas='Só o vertimento por gargalo. Tamanho da pizza = GWh de gargalo no estado. Só de rede: CMO da '
+                       'barra mais de 1 $/MWh abaixo do SIN sem soma de circuitos no limite com o estado do lado preso; '
+                       'rede e soma: as duas coisas na mesma hora; só por soma: soma no limite com o estado do lado '
+                       'preso, mas o CMO da barra não separou do SIN.')
         D.imagem('Mapa: vertimento de cada tipo por estado', 'mapas/mapa_tipo_curtailment_paineis.png', partes=1)
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')

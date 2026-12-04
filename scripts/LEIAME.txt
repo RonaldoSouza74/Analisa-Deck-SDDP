@@ -533,14 +533,28 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    própria pasta renomeada: o programa acha a que tem classificacao_vertimento.
    Saídas em resultados_uf\mapas:
      mapa_tipo_curtailment.png          uma pizza por estado: tamanho = GWh vertidos no ano; fatias =
-                                        gargalo de rede, soma de circuitos, excesso no sistema e
-                                        restrição operativa (à direita, os totais do SIN)
-     mapa_tipo_curtailment_paineis.png  um mapa por tipo, todos na mesma escala de cor (GWh)
+                                        gargalo só de rede, gargalo de rede e soma de circuitos
+                                        (coincidentes), gargalo só por soma de circuitos, excesso no
+                                        sistema e restrição operativa (à direita, os totais do SIN)
+     mapa_gargalos.png                  só o vertimento por gargalo: tamanho da pizza = GWh de gargalo
+                                        do estado; fatias = só rede, rede e soma, só soma
+     mapa_tipo_curtailment_paineis.png  um mapa por tipo e um do gargalo total, todos na mesma escala
+                                        de cor (GWh)
      mapa_tecnologias.png               uma pizza por estado: fatias = eólica, solar, PCH, biomassa
      mapa_tecnologias_paineis.png       um mapa por tecnologia, na mesma escala de cor
      mapa_tipo_curtailment_hidro.png    o mesmo para o vertimento turbinável das hidrelétricas (se a
                                         etapa 14 classificou as hidrelétricas)
      mapa_vertimento_uf.csv             os números dos mapas (GWh por estado, tipo e tecnologia)
+   O GARGALO EM TRÊS PARTES (desde a v16_2), com os números que a etapa 14 já grava no
+   classificacao_resumo.csv (não precisa refazer a etapa 14):
+     - só de rede: o CMO da barra da usina ficou mais de 1 $/MWh abaixo do CMO do SIN e nenhuma soma
+       de circuitos estava no limite com o estado da usina do lado preso
+       (= gargalo_rede_GWh - gargalo_rede_com_soma_no_limite_GWh);
+     - rede e soma (coincidentes): as duas coisas na mesma hora e cenário
+       (= gargalo_rede_com_soma_no_limite_GWh);
+     - só por soma: soma de circuitos no limite com o estado do lado preso, mas o CMO da barra não
+       ficou abaixo do SIN (= gargalo_soma_circuitos_GWh).
+     As três somadas dão o gargalo total do estado.
    Estado = UF da barra de conexão da usina; renováveis sem geração distribuída; média dos cenários.
    Nos estados pequenos do litoral (RN, PB, PE, AL, SE, ES, RJ) e no DF a pizza ou o número ficam
    fora do estado, ligados a ele por uma linha.

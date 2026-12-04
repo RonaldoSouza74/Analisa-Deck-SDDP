@@ -6,14 +6,24 @@ Por isso roda em segundos depois de uma rodada completa da v16:
   classificacao_vertimento\\classificacao_resumo.csv   GWh de cada estado em cada tipo
   classificacao_vertimento\\classificacao_usinas.csv   GWh de cada usina, com estado e tecnologia
 
-Tipos (os mesmos da etapa 14): gargalo de rede (CMO), gargalo por soma de circuitos,
-excesso no sistema (CMO do SIN baixo) e restrição operativa (CMO do SIN alto).
+Tipos (os da etapa 14, com o gargalo separado em três partes):
+  gargalo só de rede          CMO da barra da usina mais de 1 $/MWh abaixo do SIN e nenhuma soma de
+                              circuitos no limite com o estado da usina do lado preso;
+  gargalo de rede e soma      as duas coisas na mesma hora e cenário (o CMO separou E havia soma no
+                              limite com o estado do lado preso): coincidentes;
+  gargalo só por soma         soma de circuitos no limite com o estado do lado preso, mas o CMO da barra
+                              não ficou mais de 1 $/MWh abaixo do SIN;
+  excesso no sistema (CMO do SIN baixo) e restrição operativa (CMO do SIN alto).
+  "Só de rede" = gargalo_rede_GWh - gargalo_rede_com_soma_no_limite_GWh; "rede e soma" =
+  gargalo_rede_com_soma_no_limite_GWh; "só por soma" = gargalo_soma_circuitos_GWh (classificacao_resumo.csv).
 Estado = UF da barra de conexão da usina; média dos cenários; renováveis sem geração distribuída.
 
 Saídas em <caso>\\resultados_uf\\mapas:
   mapa_tipo_curtailment.png          uma pizza por estado: tamanho = GWh vertidos no ano,
                                      fatias = tipos de curtailment
-  mapa_tipo_curtailment_paineis.png  um mapa por tipo, todos na mesma escala de cor (GWh)
+  mapa_tipo_curtailment_paineis.png  um mapa por tipo (e o gargalo total), todos na mesma escala de cor (GWh)
+  mapa_gargalos.png                  só o vertimento por gargalo: uma pizza por estado, tamanho = GWh de
+                                     gargalo, fatias = só rede / rede e soma / só soma
   mapa_tecnologias.png               uma pizza por estado: fatias = tecnologias que vertem
   mapa_tecnologias_paineis.png       um mapa por tecnologia, na mesma escala de cor
   mapa_tipo_curtailment_hidro.png    o mesmo da 1ª figura para o vertimento turbinável das
@@ -38,10 +48,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import pasta_base                                                      # noqa: E402
 from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, FUNDO, TEC_COR, TEC_NOME, plt, np  # noqa: E402
 
-TIPOS = [('gargalo_rede', 'gargalo de rede (CMO)', '#e34948'),
-         ('gargalo_soma_circuitos', 'gargalo por soma de circuitos', '#6250d6'),
+TIPOS = [('gargalo_so_rede', 'gargalo só de rede (CMO)', '#e34948'),
+         ('gargalo_rede_e_soma', 'gargalo de rede e soma de circuitos (coincidentes)', '#9b2a7e'),
+         ('gargalo_soma_circuitos', 'gargalo só por soma de circuitos', '#6250d6'),
          ('excesso_sistema', 'excesso no sistema (CMO do SIN baixo)', '#c3c2b7'),
          ('restricao_operativa', 'restrição operativa (CMO do SIN alto)', '#eda100')]
+GARGALOS = ['gargalo_so_rede', 'gargalo_rede_e_soma', 'gargalo_soma_circuitos']
+EXPLICA_GARGALO = ('Só de rede: o CMO da barra da usina ficou mais de\n1 $/MWh abaixo do SIN e nenhuma soma de\n'
+                   'circuitos estava no limite com o estado do lado preso.\n'
+                   'Rede e soma (coincidentes): as duas coisas na\nmesma hora e cenário.\n'
+                   'Só por soma: soma de circuitos no limite com o\nestado do lado preso, mas o CMO da barra não\n'
+                   'ficou abaixo do SIN (diferença < 1 $/MWh).')
 ORDEM_TEC = ['Eolica', 'Solar', 'PCH', 'Biomassa']          # ordem das fatias (cores vizinhas distintas)
 COR_OUTRA = '#8c8b84'
 SEM_DADO = '#ecebe6'
@@ -71,6 +88,17 @@ def n(x):
 # ----------------------------------------------------------------------------
 # dados
 # ----------------------------------------------------------------------------
+def separa_tipos(r):
+    """GWh de cada tipo de uma linha do classificacao_resumo.csv, com o gargalo de rede separado em
+    "só de rede" e "rede e soma" (gargalo_rede_com_soma_no_limite_GWh)."""
+    rede, rede_soma = n(r.get('gargalo_rede_GWh')), n(r.get('gargalo_rede_com_soma_no_limite_GWh'))
+    rede_soma = min(max(rede_soma, 0.0), rede)
+    d = {k: n(r.get(f'{k}_GWh')) for k in ('gargalo_soma_circuitos', 'excesso_sistema', 'restricao_operativa')}
+    d['gargalo_so_rede'] = rede - rede_soma
+    d['gargalo_rede_e_soma'] = rede_soma
+    return d
+
+
 def tipos_por_estado(resumo, fonte):
     """{uf: {chave_tipo: GWh}} e {chave_tipo: GWh do SIN} a partir do classificacao_resumo.csv."""
     uf, sin = {}, {}
@@ -78,9 +106,9 @@ def tipos_por_estado(resumo, fonte):
         if r.get('fonte') != fonte:
             continue
         if r['tipo'] == 'estado' and r['grupo'] in ORDEM_UF:
-            uf[r['grupo']] = {k: n(r.get(f'{k}_GWh')) for k, _, _ in TIPOS}
+            uf[r['grupo']] = separa_tipos(r)
         elif r['tipo'] == 'SIN':
-            sin = {k: n(r.get(f'{k}_GWh')) for k, _, _ in TIPOS}
+            sin = separa_tipos(r)
     return uf, sin
 
 
@@ -149,7 +177,8 @@ def afastar(centros, raios, gap=0.35, passos=600):
     return {u: P[k] for k, u in enumerate(ufs)}
 
 
-def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_sin, arq, rmax=2.6):
+def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_sin, arq, rmax=2.6, nota=None,
+                rotulo_sin='GWh vertidos no ano', rotulo_tam='tamanho = GWh vertidos no ano'):
     """partes = {uf: {chave: GWh}}; uma pizza por estado com área proporcional ao total."""
     tot = {u: sum(max(v, 0) for v in partes[u].values()) for u in partes}
     tot = {u: t for u, t in tot.items() if t > 0}
@@ -172,8 +201,9 @@ def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_s
             if np.hypot(x - cx, y - cy) > raios[u] * 0.6:
                 ax.plot([cx, x], [cy, y], color=TEXTO2, lw=0.7, zorder=2)
                 ax.plot(cx, cy, 'o', ms=2.5, color=TEXTO2, zorder=2)
-            vals = [max(partes[u].get(k, 0), 0) for k in ordem]
-            ax.pie(vals, colors=[cores[k] for k in ordem], center=(x, y), radius=raios[u], startangle=90,
+            ks = [k for k in ordem if partes[u].get(k, 0) > 0]          # sem fatias de valor zero (risco branco)
+            vals = [partes[u][k] for k in ks]
+            ax.pie(vals, colors=[cores[k] for k in ks], center=(x, y), radius=raios[u], startangle=90,
                    counterclock=False, frame=True, wedgeprops=dict(linewidth=1.0, edgecolor=FUNDO, zorder=4))
             rot = f'{u}\n{br(tot[u])}' if tot[u] >= 0.02 * tmax else u
             ax.text(x, y - raios[u] - 0.25, rot, ha='center', va='top', fontsize=7.5, color=TEXTO,
@@ -188,20 +218,25 @@ def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_s
             r = rmax * np.sqrt(f_)
             ax.add_patch(plt.Circle((lx, ly + r), r, fill=False, ec=TEXTO2, lw=0.8))
             ax.text(lx + rmax + 0.4, ly + 2 * r, f'{br(f_ * tmax)} GWh', fontsize=7.5, color=TEXTO2, va='center')
-        ax.text(lx - rmax, ly - 0.8, 'tamanho = GWh vertidos no ano', fontsize=7.5, color=TEXTO2, va='top')
+        ax.text(lx - rmax, ly - 0.8, rotulo_tam, fontsize=7.5, color=TEXTO2, va='top')
     # legenda com os totais do SIN
-    la = fig.add_axes([0.72, 0.15, 0.27, 0.65])
+    la = fig.add_axes([0.72, 0.05, 0.27, 0.75])
     la.axis('off')
     tot_sin = sum(legenda_sin.values()) or 1
     la.text(0, 1.0, 'SIN completo', fontsize=11, fontweight='bold', color=TEXTO, va='top')
-    la.text(0, 0.955, f'{br(tot_sin)} GWh vertidos no ano', fontsize=9.5, color=TEXTO2, va='top')
-    y = 0.87
+    la.text(0, 0.955, f'{br(tot_sin)} {rotulo_sin}', fontsize=9.5, color=TEXTO2, va='top')
+    y = 0.89
     for k in ordem:
         v = legenda_sin.get(k, 0)
-        la.add_patch(plt.Rectangle((0, y - 0.035), 0.07, 0.045, color=cores[k], transform=la.transAxes))
-        la.text(0.1, y, nomes[k], fontsize=9.5, color=TEXTO, va='top')
-        la.text(0.1, y - 0.04, f'{br(v)} GWh ({br(100 * v / tot_sin, 1)}%)', fontsize=9, color=TEXTO2, va='top')
-        y -= 0.11
+        nm = nomes[k].replace(' (coincidentes)', '\n(coincidentes)')
+        nl = nm.count('\n')
+        la.add_patch(plt.Rectangle((0, y - 0.03), 0.07, 0.038, color=cores[k], transform=la.transAxes))
+        la.text(0.1, y, nm, fontsize=9.5, color=TEXTO, va='top', linespacing=1.1)
+        la.text(0.1, y - 0.035 - 0.024 * nl, f'{br(v)} GWh ({br(100 * v / tot_sin, 1)}%)', fontsize=9,
+                color=TEXTO2, va='top')
+        y -= 0.09 + 0.028 * nl
+    if nota:
+        la.text(0, y - 0.01, nota, fontsize=7.8, color=TEXTO2, va='top', linespacing=1.25)
     fig.suptitle(titulo, x=0.01, y=0.975, ha='left', fontsize=14, fontweight='bold')
     fig.text(0.01, 0.925, sub, fontsize=9, color=TEXTO2)
     fig.savefig(arq, dpi=130)
@@ -215,7 +250,7 @@ def mapa_paineis(geo, centro, partes, ordem, nomes, titulo, sub, arq, todos=Fals
         ordem = [k for k in ordem if any(partes[u].get(k, 0) > 0 for u in partes)]
     if not ordem:
         return False
-    nc = 2 if len(ordem) > 1 else 1
+    nc = 3 if len(ordem) >= 5 else (2 if len(ordem) > 1 else 1)
     nl = int(np.ceil(len(ordem) / nc))
     vmax = max([partes[u].get(k, 0) for u in partes for k in ordem] + [1e-9])
     cmap = LinearSegmentedColormap.from_list('v', ['#dbe8f8', '#9cc3ee', '#2a78d6', '#123c73'])
@@ -325,9 +360,21 @@ def main():
         mapa_pizzas(geo, centro, uf_ren, ordem_t, ck, nk,
                     f'Vertimento renovável por estado e tipo de curtailment, {a.ano}',
                     'Renováveis sem geração distribuída. ' + base,
-                    sin_ren, os.path.join(saida, 'mapa_tipo_curtailment.png'))
+                    sin_ren, os.path.join(saida, 'mapa_tipo_curtailment.png'), nota=EXPLICA_GARGALO)
         feitos.append('mapa_tipo_curtailment.png')
-        if mapa_paineis(geo, centro, uf_ren, ordem_t, nk,
+        gar = {u: {k: d[k] for k in GARGALOS} for u, d in uf_ren.items()}
+        if any(sum(d.values()) > 0 for d in gar.values()):
+            mapa_pizzas(geo, centro, gar, GARGALOS, ck, nk,
+                        f'Vertimento renovável por gargalo: rede, soma de circuitos ou os dois, {a.ano}',
+                        'Só o vertimento classificado como gargalo. Renováveis sem geração distribuída. ' + base,
+                        {k: sin_ren.get(k, 0) for k in GARGALOS}, os.path.join(saida, 'mapa_gargalos.png'),
+                        nota=EXPLICA_GARGALO, rotulo_sin='GWh vertidos por gargalo no ano',
+                        rotulo_tam='tamanho = GWh vertidos por gargalo no ano')
+            feitos.append('mapa_gargalos.png')
+        pain = {u: dict(d, gargalo_total=sum(d[k] for k in GARGALOS)) for u, d in uf_ren.items()}
+        nk_p = dict(nk, gargalo_total='gargalo total (só rede + rede e soma + só soma)')
+        ordem_p = GARGALOS + ['gargalo_total', 'excesso_sistema', 'restricao_operativa']
+        if mapa_paineis(geo, centro, pain, ordem_p, nk_p,
                         f'Vertimento renovável por estado em cada tipo de curtailment, {a.ano}',
                         'Renováveis sem geração distribuída. ' + base,
                         os.path.join(saida, 'mapa_tipo_curtailment_paineis.png'), todos=True):
@@ -353,7 +400,7 @@ def main():
         mapa_pizzas(geo, centro, uf_hid, ordem_t, ck, nk,
                     f'Vertimento turbinável das hidrelétricas por estado e tipo, {a.ano}',
                     'Vertimento turbinável (envetu). ' + base, sin_hid,
-                    os.path.join(saida, 'mapa_tipo_curtailment_hidro.png'))
+                    os.path.join(saida, 'mapa_tipo_curtailment_hidro.png'), nota=EXPLICA_GARGALO)
         feitos.append('mapa_tipo_curtailment_hidro.png')
 
     # CSV com os números dos mapas
