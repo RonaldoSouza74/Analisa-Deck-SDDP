@@ -545,6 +545,17 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      mapa_tipo_curtailment_hidro.png    o mesmo para o vertimento turbinável das hidrelétricas (se a
                                         etapa 14 classificou as hidrelétricas)
      mapa_vertimento_uf.csv             os números dos mapas (GWh por estado, tipo e tecnologia)
+   POR SUBSISTEMA (desde a v16_3): os mesmos mapas de pizzas, uma pizza por subsistema do sistem.dat
+   (o subsistema da barra de conexão da usina, como na etapa 14):
+     mapa_tipo_curtailment_subsistemas.png, mapa_gargalos_subsistemas.png,
+     mapa_tecnologias_subsistemas.png, mapa_tipo_curtailment_hidro_subsistemas.png
+     mapa_vertimento_subsistema.csv     os números (GWh por subsistema, tipo e tecnologia)
+     Cada estado é pintado com uma cor clara do subsistema que tem a maioria das barras dele (pelo
+     barras_uf.csv). A pizza de um subsistema grande (SE, SU, NE, NO, MA = Manaus/Amapá/Boa Vista,
+     AR = Acre/Rondônia) fica no centro da sua região; a de um subsistema pequeno (Itaipu, Paraná,
+     Xingu, Belo Monte, Teles Pires, Tapajós, Ivaiporã, Imperatriz) fica na posição mediana das suas
+     barras (latitude e longitude do barras_uf.csv), ligada a ela por uma linha quando precisa ser
+     afastada. Região sem vertimento aparece com a sigla e "(0 GWh)".
    O GARGALO EM TRÊS PARTES (desde a v16_2), com os números que a etapa 14 já grava no
    classificacao_resumo.csv (não precisa refazer a etapa 14):
      - só de rede: o CMO da barra da usina ficou mais de 1 $/MWh abaixo do CMO do SIN e nenhuma soma

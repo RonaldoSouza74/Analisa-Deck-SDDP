@@ -29,6 +29,12 @@ Saídas em <caso>\\resultados_uf\\mapas:
   mapa_tipo_curtailment_hidro.png    o mesmo da 1ª figura para o vertimento turbinável das
                                      hidrelétricas (se a etapa 14 tiver classificado as hidrelétricas)
   mapa_vertimento_uf.csv             os números de todos os mapas (GWh por estado, tipo e tecnologia)
+  e os mesmos mapas de pizzas por SUBSISTEMA (os do sistem.dat), com a terminação _subsistemas:
+  mapa_tipo_curtailment_subsistemas.png, mapa_gargalos_subsistemas.png, mapa_tecnologias_subsistemas.png,
+  mapa_tipo_curtailment_hidro_subsistemas.png e mapa_vertimento_subsistema.csv. Cada estado é pintado com a
+  cor do subsistema que tem a maioria das barras dele (barras_uf.csv); a pizza de um subsistema grande fica
+  no centro da sua região e a de um subsistema pequeno (Itaipu, Xingu, Belo Monte...) na posição mediana
+  das suas barras (lat/lon do barras_uf.csv), ligada a ela por uma linha.
 
 O contorno dos estados vem do mapa_uf.json (IBGE), só para desenhar.
 
@@ -47,6 +53,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import pasta_base                                                      # noqa: E402
 from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, FUNDO, TEC_COR, TEC_NOME, plt, np  # noqa: E402
+from agrega_saidas_uf import ids_subsistemas                                      # noqa: E402
 
 TIPOS = [('gargalo_so_rede', 'gargalo só de rede (CMO)', '#e34948'),
          ('gargalo_rede_e_soma', 'gargalo de rede e soma de circuitos (coincidentes)', '#9b2a7e'),
@@ -62,6 +69,15 @@ EXPLICA_GARGALO = ('Só de rede: o CMO da barra da usina ficou mais de\n1 $/MWh 
 ORDEM_TEC = ['Eolica', 'Solar', 'PCH', 'Biomassa']          # ordem das fatias (cores vizinhas distintas)
 COR_OUTRA = '#8c8b84'
 SEM_DADO = '#ecebe6'
+# nome do subsistema (barras_uf.csv / sistem.dat) -> sigla, para quando o sistem.dat não estiver à mão
+SIGLA_SUB = {'SUDESTE': 'SE', 'SUL': 'SU', 'NORDESTE': 'NE', 'NORTE': 'NO', 'ITAIPU': 'IT', 'AC RO': 'AR',
+             'MAN AP BV': 'MA', 'B. MONTE': 'BM', 'T. PIRES': 'TP', 'PARANA': 'PA', 'TAPAJOS': 'TA',
+             'IVAIPORA': 'IV', 'IMPERATRIZ': 'IM', 'XINGU': 'XI'}
+NOME_SUB = {'SE': 'Sudeste', 'SU': 'Sul', 'NE': 'Nordeste', 'NO': 'Norte', 'IT': 'Itaipu', 'AR': 'Acre/Rondônia',
+            'MA': 'Manaus/Amapá/Boa Vista', 'BM': 'Belo Monte', 'TP': 'Teles Pires', 'PA': 'Paraná',
+            'TA': 'Tapajós', 'IV': 'Ivaiporã', 'IM': 'Imperatriz', 'XI': 'Xingu'}
+# tons claros para pintar as regiões dos subsistemas (só fundo)
+TONS_REGIAO = ['#dfe7f2', '#f1e6d6', '#e1ede0', '#efe0ea', '#ebe9d3', '#dcecee', '#e9e2f3', '#f3dede']
 XLIM, YLIM = (-75.5, -27.5), (-34.5, 6.0)
 FORA = {'RN': (-31.6, -4.4), 'PB': (-31.0, -6.6), 'PE': (-31.0, -8.8), 'AL': (-31.6, -11.0),
         'SE': (-33.4, -13.2), 'ES': (-36.6, -20.6), 'RJ': (-39.6, -25.0), 'DF': (-43.2, -13.4)}
@@ -112,6 +128,69 @@ def tipos_por_estado(resumo, fonte):
     return uf, sin
 
 
+def tipos_por_subsistema(resumo, fonte):
+    """{sigla: {chave_tipo: GWh}} das linhas tipo = subsistema do classificacao_resumo.csv."""
+    return {r['grupo']: separa_tipos(r) for r in resumo if r.get('fonte') == fonte and r['tipo'] == 'subsistema'}
+
+
+def tecnologias_por_subsistema(usinas, fonte='ren'):
+    d = collections.defaultdict(lambda: collections.defaultdict(float))
+    for r in usinas:
+        s = r.get('subsistema')
+        if r.get('fonte') == fonte and s and s != '??':
+            d[s][r.get('tecnologia') or 'Outras'] += n(r.get('total_GWh'))
+    return {s: dict(v) for s, v in d.items()}
+
+
+def geografia_subsistemas(centro, pastas_caso):
+    """Pelo barras_uf.csv (todas as barras): sigla -> nome, cor de fundo de cada estado (subsistema com mais
+    barras no estado), posição de cada subsistema e o texto das regiões."""
+    barras = ler(os.path.join(pasta_base(), 'barras_uf.csv')) or []
+    sigla = dict(SIGLA_SUB)
+    for pc in pastas_caso:                                         # sistem.dat do caso, se estiver à mão
+        try:
+            s_, _ = ids_subsistemas(pc)
+            sigla.update(s_)
+        except Exception:                                          # noqa: BLE001
+            pass
+    def sg(nome):                                                  # noqa: E306
+        nome = (nome or '').strip().upper()
+        return sigla.get(nome, nome[:2]) if nome else None
+    por_uf = collections.defaultdict(collections.Counter)
+    coord = collections.defaultdict(list)
+    nome_de = {}
+    for b in barras:
+        s = sg(b.get('subsistema'))
+        if not s:
+            continue
+        nome_de.setdefault(s, NOME_SUB.get(s, b['subsistema'].strip().title()))
+        if b.get('uf') in centro:
+            por_uf[b['uf']][s] += 1
+        try:
+            coord[s].append((float(b['lon']), float(b['lat'])))
+        except (KeyError, TypeError, ValueError):
+            pass
+    dono = {u: c.most_common(1)[0][0] for u, c in por_uf.items()}   # estado -> subsistema da maioria
+    regioes_sub = collections.defaultdict(list)
+    for u, s in dono.items():
+        regioes_sub[s].append(u)
+    ordem = sorted(regioes_sub, key=lambda s: -len(regioes_sub[s]))
+    tom = {s: TONS_REGIAO[k % len(TONS_REGIAO)] for k, s in enumerate(ordem)}
+    cores_uf = {u: tom[s] for u, s in dono.items()}
+    pos, regioes = {}, {}
+    for s in set(nome_de) | set(regioes_sub):
+        if s in regioes_sub:                                       # centro da região (média dos estados)
+            pos[s] = np.mean([centro[u] for u in regioes_sub[s]], axis=0)
+            regioes[s] = tuple(pos[s])
+        elif coord.get(s):                                         # subsistema pequeno: mediana das barras
+            pos[s] = np.median(np.array(coord[s]), axis=0)
+        else:                                                      # sem coordenadas: estado com mais barras dele
+            ufs_s = collections.Counter({u: c[s] for u, c in por_uf.items() if c[s]})
+            if ufs_s:
+                pos[s] = np.array(centro[ufs_s.most_common(1)[0][0]], dtype=float)
+    return dict(nome=nome_de, cores_uf=cores_uf, pos=pos, regioes=regioes, dono=dono)
+
+
 def tecnologias_por_estado(usinas, fonte='ren'):
     """{uf: {tecnologia: GWh}} somando as usinas do classificacao_usinas.csv."""
     d = collections.defaultdict(lambda: collections.defaultdict(float))
@@ -138,14 +217,17 @@ def carregar_geo():
     return geo, centro
 
 
-def fundo(ax, geo, valores=None, cmap=None, norm=None):
+def fundo(ax, geo, valores=None, cmap=None, norm=None, cores_uf=None):
     from matplotlib.collections import PolyCollection
     polys, cores = [], []
     for u, partes in geo.items():
         v = None if valores is None else valores.get(u)
         for parte in partes:
             polys.append(parte)
-            cores.append(cmap(norm(v)) if v is not None and v > 0 else SEM_DADO)
+            if cores_uf is not None:
+                cores.append(cores_uf.get(u, SEM_DADO))
+            else:
+                cores.append(cmap(norm(v)) if v is not None and v > 0 else SEM_DADO)
     ax.add_collection(PolyCollection(polys, facecolors=cores, edgecolors=FUNDO, linewidths=0.8))
     ax.set_xlim(*XLIM)
     ax.set_ylim(*YLIM)
@@ -178,13 +260,22 @@ def afastar(centros, raios, gap=0.35, passos=600):
 
 
 def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_sin, arq, rmax=2.6, nota=None,
-                rotulo_sin='GWh vertidos no ano', rotulo_tam='tamanho = GWh vertidos no ano'):
-    """partes = {uf: {chave: GWh}}; uma pizza por estado com área proporcional ao total."""
+                rotulo_sin='GWh vertidos no ano', rotulo_tam='tamanho = GWh vertidos no ano', fora=None,
+                cores_uf=None, rotulos=None, regioes=None):
+    """partes = {grupo: {chave: GWh}}; uma pizza por grupo (estado ou subsistema) com área proporcional ao
+    total, na posição centro[grupo] (ou fora[grupo] para os estados pequenos do litoral).
+    cores_uf = cor de fundo de cada estado; regioes = {texto: (x, y)} escritos no fundo."""
+    fora = FORA if fora is None else fora
+    rotulos = rotulos or {}
     tot = {u: sum(max(v, 0) for v in partes[u].values()) for u in partes}
     tot = {u: t for u, t in tot.items() if t > 0}
     fig = plt.figure(figsize=(13, 10.2))
     ax = fig.add_axes([0.0, 0.0, 0.72, 0.9])
-    fundo(ax, geo)
+    fundo(ax, geo, cores_uf=cores_uf)
+    for txt, (rx, ry) in (regioes or {}).items():            # sigla das regiões que ficaram sem pizza
+        if txt not in tot:
+            ax.text(rx, ry, f'{txt}\n(0 GWh)', ha='center', va='center', fontsize=7.5, color='#8c8b84',
+                    style='italic', zorder=1)
     if not tot:
         ax.text(-52, -14, 'sem vertimento no ano', ha='center', color=TEXTO2, fontsize=12)
     else:
@@ -192,7 +283,7 @@ def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_s
         raios = {u: max(rmax * np.sqrt(t / tmax), 0.45) for u, t in tot.items()}
         # cada pizza ocupa o círculo e o rótulo embaixo: afasta pelo conjunto (centro deslocado para baixo)
         ext = {u: raios[u] + 0.55 for u in tot}
-        ini = {u: (np.array(FORA[u]) if u in FORA and tot[u] >= 0.02 * tmax else centro[u]) - np.array([0, 0.55])
+        ini = {u: (np.array(fora[u]) if u in fora and tot[u] >= 0.02 * tmax else centro[u]) - np.array([0, 0.55])
                for u in tot}
         pos = {u: p_ + np.array([0, 0.55]) for u, p_ in afastar(ini, ext, gap=0.15).items()}
         for u in sorted(tot, key=lambda x: -tot[x]):
@@ -205,7 +296,8 @@ def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_s
             vals = [partes[u][k] for k in ks]
             ax.pie(vals, colors=[cores[k] for k in ks], center=(x, y), radius=raios[u], startangle=90,
                    counterclock=False, frame=True, wedgeprops=dict(linewidth=1.0, edgecolor=FUNDO, zorder=4))
-            rot = f'{u}\n{br(tot[u])}' if tot[u] >= 0.02 * tmax else u
+            nm = rotulos.get(u, u)
+            rot = f'{nm}\n{br(tot[u])}' if tot[u] >= 0.02 * tmax else nm
             ax.text(x, y - raios[u] - 0.25, rot, ha='center', va='top', fontsize=7.5, color=TEXTO,
                     fontweight='bold' if tot[u] >= 0.1 * tmax else 'normal', zorder=6)
         ax.set_xlim(*XLIM)
@@ -238,7 +330,7 @@ def mapa_pizzas(geo, centro, partes, ordem, cores, nomes, titulo, sub, legenda_s
     if nota:
         la.text(0, y - 0.01, nota, fontsize=7.8, color=TEXTO2, va='top', linespacing=1.25)
     fig.suptitle(titulo, x=0.01, y=0.975, ha='left', fontsize=14, fontweight='bold')
-    fig.text(0.01, 0.925, sub, fontsize=9, color=TEXTO2)
+    fig.text(0.01, 0.935, _quebra(sub, 150), fontsize=9, color=TEXTO2, va='top', linespacing=1.3)
     fig.savefig(arq, dpi=130)
     plt.close(fig)
 
@@ -290,6 +382,18 @@ def mapa_paineis(geo, centro, partes, ordem, nomes, titulo, sub, arq, todos=Fals
     fig.savefig(arq, dpi=120)
     plt.close(fig)
     return True
+
+
+def _quebra(texto, largura=52):
+    """Quebra um texto em linhas de até `largura` caracteres (para a nota ao lado do mapa)."""
+    linhas, atual = [], ''
+    for palavra in texto.split():
+        if atual and len(atual) + 1 + len(palavra) > largura:
+            linhas.append(atual)
+            atual = palavra
+        else:
+            atual = f'{atual} {palavra}'.strip()
+    return '\n'.join(linhas + [atual])
 
 
 # ----------------------------------------------------------------------------
@@ -402,6 +506,81 @@ def main():
                     'Vertimento turbinável (envetu). ' + base, sin_hid,
                     os.path.join(saida, 'mapa_tipo_curtailment_hidro.png'), nota=EXPLICA_GARGALO)
         feitos.append('mapa_tipo_curtailment_hidro.png')
+
+    # --- os mesmos mapas por SUBSISTEMA ---------------------------------------------------------
+    sub_ren, sub_hid = tipos_por_subsistema(resumo, 'ren'), tipos_por_subsistema(resumo, 'hid')
+    tec_sub = tecnologias_por_subsistema(usinas, 'ren')
+    G = geografia_subsistemas(centro, [a.caso, os.path.dirname(res.rstrip('\\/'))]) if sub_ren else None
+    if sub_ren and not G['pos']:
+        print('  AVISO: não achei o barras_uf.csv (com a coluna subsistema) na pasta dos programas: '
+              'mapas por subsistema não feitos.')
+    if sub_ren and G['pos']:
+        sem_pos = sorted(s for s in set(sub_ren) | set(tec_sub) | set(sub_hid) if s not in G['pos'])
+        if sem_pos:
+            print('  AVISO: sem posição no mapa (fora dos mapas por subsistema): ' + ', '.join(sem_pos))
+
+        def so_com_pos(d):
+            return {s: v for s, v in d.items() if s in G['pos']}
+
+        def chave(d):
+            vistos = [s for s in G['pos'] if s in G['regioes'] or
+                      (s in d and sum(max(x, 0) for x in d[s].values()) > 0)]
+            return 'Subsistemas: ' + ', '.join(f'{s} = {G["nome"].get(s, s)}' for s in vistos) + '.'
+
+        kw = dict(fora={}, cores_uf=G['cores_uf'], regioes=G['regioes'])
+        base_s = ('Subsistema = o da barra de conexão da usina (sistem.dat). Cor de fundo = subsistema com a maioria '
+                  'das barras do estado. Média dos cenários. Dados: classificacao_vertimento (etapa 14).')
+        nota_s = EXPLICA_GARGALO + '\n\n'
+        sr = so_com_pos(sub_ren)
+        mapa_pizzas(geo, G['pos'], sr, ordem_t, ck, nk,
+                    f'Vertimento renovável por subsistema e tipo de curtailment, {a.ano}',
+                    'Renováveis sem geração distribuída. ' + base_s, sin_ren,
+                    os.path.join(saida, 'mapa_tipo_curtailment_subsistemas.png'),
+                    nota=nota_s + _quebra(chave(sr)), **kw)
+        feitos.append('mapa_tipo_curtailment_subsistemas.png')
+        gar_s = {s: {k: d[k] for k in GARGALOS} for s, d in sr.items()}
+        if any(sum(d.values()) > 0 for d in gar_s.values()):
+            mapa_pizzas(geo, G['pos'], gar_s, GARGALOS, ck, nk,
+                        f'Vertimento renovável por gargalo em cada subsistema: rede, soma de circuitos ou os dois, {a.ano}',
+                        'Só o vertimento classificado como gargalo. Renováveis sem geração distribuída. ' + base_s,
+                        {k: sin_ren.get(k, 0) for k in GARGALOS},
+                        os.path.join(saida, 'mapa_gargalos_subsistemas.png'),
+                        nota=nota_s + _quebra(chave(gar_s)), rotulo_sin='GWh vertidos por gargalo no ano',
+                        rotulo_tam='tamanho = GWh vertidos por gargalo no ano', **kw)
+            feitos.append('mapa_gargalos_subsistemas.png')
+        ts_ = so_com_pos(tec_sub)
+        if ts_:
+            tss = sorted({x for s in ts_ for x in ts_[s]}, key=lambda x: (ORDEM_TEC.index(x) if x in ORDEM_TEC else 99, x))
+            sin_t2 = collections.defaultdict(float)
+            for r in usinas:
+                if r.get('fonte') == 'ren':
+                    sin_t2[r.get('tecnologia') or 'Outras'] += n(r.get('total_GWh'))
+            mapa_pizzas(geo, G['pos'], ts_, tss, {x: TEC_COR.get(x, COR_OUTRA) for x in tss},
+                        {x: TEC_NOME.get(x, x) for x in tss},
+                        f'Vertimento renovável por subsistema e tecnologia, {a.ano}',
+                        'Renováveis sem geração distribuída. ' + base_s, sin_t2,
+                        os.path.join(saida, 'mapa_tecnologias_subsistemas.png'), nota=_quebra(chave(ts_)), **kw)
+            feitos.append('mapa_tecnologias_subsistemas.png')
+        sh = so_com_pos(sub_hid)
+        if sh and sum(sin_hid.values()) > 0:
+            mapa_pizzas(geo, G['pos'], sh, ordem_t, ck, nk,
+                        f'Vertimento turbinável das hidrelétricas por subsistema e tipo, {a.ano}',
+                        'Vertimento turbinável (envetu). ' + base_s, sin_hid,
+                        os.path.join(saida, 'mapa_tipo_curtailment_hidro_subsistemas.png'),
+                        nota=nota_s + _quebra(chave(sh)), **kw)
+            feitos.append('mapa_tipo_curtailment_hidro_subsistemas.png')
+        tsa = sorted({x for s in tec_sub for x in tec_sub[s]}, key=lambda x: (ORDEM_TEC.index(x) if x in ORDEM_TEC else 99, x))
+        with open(os.path.join(saida, 'mapa_vertimento_subsistema.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['subsistema', 'nome', 'fonte', 'total_GWh'] + [f'{k}_GWh' for k in ordem_t] +
+                       [f'{TEC_NOME.get(x, x)}_GWh' for x in tsa])
+            for fonte, dados in (('ren', sub_ren), ('hid', sub_hid)):
+                for s in sorted(set(dados) | (set(tec_sub) if fonte == 'ren' else set())):
+                    d = dados.get(s, {})
+                    w.writerow([s, G['nome'].get(s, s), fonte, round(sum(d.values()), 3)] +
+                               [round(d.get(k, 0), 3) for k in ordem_t] +
+                               [round(tec_sub.get(s, {}).get(x, 0), 3) if fonte == 'ren' else '' for x in tsa])
+        feitos.append('mapa_vertimento_subsistema.csv')
 
     # CSV com os números dos mapas
     ts_all = sorted({t for u in tec for t in tec[u]}, key=lambda t: (ORDEM_TEC.index(t) if t in ORDEM_TEC else 99, t))

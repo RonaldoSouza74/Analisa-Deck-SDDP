@@ -553,6 +553,7 @@ def main():
     D.imagem('Mapa: tecnologias que vertem em cada estado', 'mapas/mapa_tecnologias.png',
              notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = tecnologias. À direita, os totais do SIN.')
     D.imagem('Mapa: vertimento de cada tecnologia por estado', 'mapas/mapa_tecnologias_paineis.png', partes=1)
+    D.imagem('Mapa: tecnologias que vertem em cada subsistema', 'mapas/mapa_tecnologias_subsistemas.png')
     D.imagem('Usinas que mais vertem', 'graficos_tabelas/usinas_que_mais_vertem.png')
 
     # B. quando
@@ -624,6 +625,15 @@ def main():
                        'preso, mas o CMO da barra não separou do SIN.')
         D.imagem('Mapa: vertimento de cada tipo por estado', 'mapas/mapa_tipo_curtailment_paineis.png', partes=1)
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
+        nota_sub = ('Uma pizza por subsistema do sistem.dat (subsistema da barra de conexão da usina). Cor de fundo = '
+                    'subsistema com a maioria das barras do estado; subsistemas pequenos (Itaipu, Xingu, Belo Monte...) '
+                    'ficam na posição das suas barras.')
+        D.imagem('Mapa: tipo de curtailment em cada subsistema', 'mapas/mapa_tipo_curtailment_subsistemas.png',
+                 notas=nota_sub)
+        D.imagem('Mapa: gargalo só de rede, só por soma e os dois juntos, por subsistema',
+                 'mapas/mapa_gargalos_subsistemas.png', notas=nota_sub)
+        D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas por subsistema',
+                 'mapas/mapa_tipo_curtailment_hidro_subsistemas.png', notas=nota_sub)
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
 
     # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
