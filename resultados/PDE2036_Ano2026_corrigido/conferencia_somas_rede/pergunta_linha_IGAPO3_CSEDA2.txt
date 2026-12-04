@@ -1,0 +1,49 @@
+PERGUNTA SOBRE A LINHA IGAPO3-BA500 / CSEDA2-MG500 01 (deck PDE 2036 - ano 2026 corrigido)
+Escrita em 04/12/2026.
+
+PERGUNTA (para quem mantem o deck, se um dia houver a quem perguntar)
+------------------------------------------------------------------------
+No deck PDE 2036 (ano 2026 corrigido), o circuito 01 entre Igapora III (BA) e Janauba 3 (MG), 500 kV,
+aparece secionado na SE CSEDA2-MG500 (barra 60090):
+
+  codigo  circuito                          barras         R      X(%)    Rating  Emerg.  nas somas?
+  5503    IGAPO3-BA500/JANAU3-MG500 02      11594-38900    0,1322 1,8574  2503    3464    NNSE->SE, RECNE, EXPNE, NE->SE
+  5504    IGAPO3-BA500/CSEDA2-MG500 01      11594-60090    0,058  0,805   2555    3464    nenhuma
+  9767    CSEDA2-MG500/JANAU3-MG500 01      60090-38900    0,082  1,144   2555    3464    nenhuma
+  9768    CSEDA2-MG500/CSEDA1-BA500 01      60090-60091    0,02   0,29    1053    1369    nenhuma
+
+No deck anterior (estudo_perdas_2025, no repositorio) o mesmo circuito 01 estava secionado na
+SDALM1-MG500 (barra 38940): 5437 IGAPO3-BA500/SDALM1-MG500 01 (X 0,767) e 8946 SDALM1-MG500/
+JANAU3-MG500 01 (X 1,091), e o trecho 5437 estava nas somas NNSE->SE (+1), RECNE (-1), EXPNE (+1)
+e NE->SE (+1), junto com o circuito 02. No deck atual a barra SDALM1-MG500 continua cadastrada, mas
+sem nenhum circuito; o circuito passou a se chamar IGAPO3/CSEDA2 com outro codigo (5504) e saiu das
+quatro somas. (O codigo 5437 hoje e outro circuito: NSSOCO-SE230/JARDIM-SE230 02, que nao esta em
+soma nenhuma.)
+
+Pergunta: a retirada do trecho IGAPO3-BA500/CSEDA2-MG500 01 das somas NNSE->SE, RECNE, EXPNE e NE->SE
+foi intencional, ou ele deveria ter entrado nas somas no lugar do antigo IGAPO3-BA500/SDALM1-MG500 01?
+Os limites dessas somas (13.800 MW na EXPNE, 11.000 na RECNE, 15.600 na NNSE->SE, 8.500 na NE->SE)
+foram definidos contando os dois circuitos IGAPO3-JANAU3 ou so um?
+
+
+O QUE OS PROPRIOS DADOS RESPONDEM (sem ninguem para perguntar)
+------------------------------------------------------------------------
+Conta feita so com as reatancias do deck (fluxo DC, rede de 1/1/2026, ptdf_somas.py): quanto de
+cada 1 MW injetado numa usina renovavel do estado passa por cada soma (mediana das usinas):
+
+          EXPNE hoje   EXPNE com a 5504   RECNE hoje   RECNE com a 5504   parcela que passa pela 5504
+  BA        0,951          0,999            -0,951        -0,999                 0,048
+  PI        0,968          0,999            -0,968        -0,999                 0,030
+  RN        0,964          0,999            -0,964        -0,999                 0,034
+  CE        0,970          0,999            -0,970        -0,999                 0,029
+  PE        0,961          0,999            -0,961        -0,999                 0,038
+
+- Com a 5504, a EXPNE e a RECNE medem 99,9% de tudo o que o Nordeste exporta (praticamente um corte
+  completo, como foram pensadas). Sem ela, deixam de fora 3 a 5% - exatamente o que passa pela linha
+  que saiu. Isso indica, com bastante seguranca, que a saida foi um ESQUECIMENTO na atualizacao do
+  deck (o circuito mudou de nome e de codigo e a soma nao acompanhou), e nao uma decisao.
+- Efeito no SDDP: com a soma no limite, o Nordeste consegue exportar uns 4% a mais do que o limite
+  pretendia (na EXPNE, cerca de 13.800 / 0,96 = 14.400 MW, ~ 600 MW a mais). Ou seja, a rodada tende a
+  SUBESTIMAR um pouco o curtailment do Nordeste por soma de circuitos. Nao muda o quadro geral.
+- Nao refazemos a rodada por isso (seria mudar o deck por hipotese nossa). Fica registrado como
+  ressalva nos resultados.

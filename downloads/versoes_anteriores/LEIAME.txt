@@ -1,0 +1,29 @@
+VERSOES ANTERIORES DO PACOTE agregacao_uf
+
+A versao mais nova fica sempre em downloads\ (agregacao_uf.zip e os outros zips).
+Aqui ficam as versoes anteriores, sem apagar nenhuma:
+
+  v12    (commit 3394af5, 28/11/2026)  etapa 12: somas de circuitos
+  v13    (commit 13e2218, 29/11/2026)  + etapa 13: estado x vizinhos (diferenca de CMO e fluxo por divisa)
+  v13_1  (commit 1392ff3, 29/11/2026)  + etapa 13: divisas x somas de circuitos e permanencia 5% a 100%
+  v14    (commit fc536f2, 29/11/2026)  + sensibilidade do CMO (mediana x ponderado pela demanda)
+  v14_1  (01/12 a 02/12/2026) + rodar_tudo comeca em qualquer etapa; etapa 3 usa o ano quando os
+         estagios ficam em branco; rodar_analise_semana.bat pergunta o ano;
+         copiar_caso_local.bat (copia do caso so o que os programas usam);
+         graficos sem estado_??.png; sensibilidade do CMO sem erro de NaN
+  v15    (commit d57da0c, 03/12/2026) + etapa 14: classificacao em duas etapas (CMO ponderado pela demanda +
+         somas de circuitos); etapa 15: graficos das tabelas; versoes SIN das etapas 7 e 8;
+         MW vertidos no balanco
+  v16    (03/12/2026) + CMO do SIN ponderado pela carga nas etapas 6 e 9; classificacao em tres
+         etapas (excesso no sistema x restricao operativa); etapas 15 e 16: diagnostico das
+         hidreletricas e das termicas; graficos das tabelas viram a etapa 17
+  v16_1  (04/12/2026) + etapa 18: mapas do Brasil com o vertimento por estado, tipo de
+         curtailment e tecnologia (so le os CSVs da etapa 14); mapas nos slides da apresentacao
+  v16_2  (04/12/2026) + mapas com o gargalo em tres partes (so de rede, rede e soma de
+         circuitos coincidentes, so por soma) e mapa_gargalos.png; textos do LEIAME corrigidos
+  v16_3  (04/12/2026) + mapas de pizzas tambem por subsistema (etapa 18)
+  atual  v16_4 (04/12/2026) + etapa 14 decide o lado das somas de circuitos pela REDE (PTDF do deck x
+         custo marginal da soma) e divide o gargalo de rede entre linhas e somas; precisa do scipy
+
+As versoes v12, v13, v13_1 e v14 tambem tem uma etiqueta (tag) no GitHub com o mesmo nome.
+As versoes v14_1, v15, v16, v16_1, v16_2 e v16_3 nao tem etiqueta: ficam so nesta pasta.

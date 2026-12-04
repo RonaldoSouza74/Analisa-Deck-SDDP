@@ -1,0 +1,17 @@
+﻿soma_codigo,soma,circuitos,circuitos_fora_de_operacao,corta_a_rede,barras_lado_origem,barras_lado_destino,estados_origem_regra_atual,estados_destino_regra_atual,caminho_paralelo_circuitos,usinas_lado_origem_rede,usinas_lado_origem_rede_e_estado,usinas_origem_so_pela_rede,usinas_origem_so_pelo_estado,usinas_lado_destino_rede,usinas_destino_so_pelo_estado
+1,EXPN CA,23,1,não,2,0,MA PA TO,BA MT PI,3,,,,,,
+2,NNSE->SE,22,2,não,0,0,BA,ES GO MG,2,,,,,,
+3,RECNE,30,0,não,2,0,ES GO MA MG TO,BA PI,2,,,,,,
+4,EXPNE,31,1,não,0,2,BA PI,ES GO MA MG TO,2,,,,,,
+5,RSUL CA,26,3,sim,10503,2627,MS SP,PR,,3816,650,3166,0,668,2
+7,RSE,23,3,sim,2650,10480,PR,MS SP,,668,149,519,2,3816,0
+8,FNS+Bip GAranha,4,0,não,0,0,GO MA,GO MA,9,,,,,,
+9,XI->SE,2,0,não,0,0,PA,PA,15,,,,,,
+10,XI<-SE,2,0,não,0,0,MG RJ,MG RJ,15,,,,,,
+11,NE->IMP,16,0,não,0,2,BA PI,MA TO,12,,,,,,
+12,NE->SE,15,1,não,0,0,BA,ES GO MG,2,,,,,,
+13,TP->SE,3,0,não,0,0,MT,MT,10,,,,,,
+14,AC/RO->SE,3,0,não,0,0,RO,MT,25,,,,,,
+15,AC/RO<-SE,3,0,não,0,0,MT,MT,25,,,,,,
+16,MAD->SE,8,0,não,10,0,RO,RO,25,,,,,,
+17,XI->MAN,2,0,não,0,0,PA,PA,13,,,,,,

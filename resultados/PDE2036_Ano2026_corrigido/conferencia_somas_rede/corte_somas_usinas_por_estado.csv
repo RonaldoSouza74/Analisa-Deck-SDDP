@@ -1,0 +1,61 @@
+﻿soma,uf,lado_pela_rede,lado_pelo_estado,usinas
+RSUL CA,AC,origem,nenhum,9
+RSUL CA,AL,origem,nenhum,10
+RSUL CA,AM,origem,nenhum,2
+RSUL CA,AP,origem,nenhum,4
+RSUL CA,BA,origem,nenhum,580
+RSUL CA,CE,origem,nenhum,194
+RSUL CA,DF,origem,nenhum,13
+RSUL CA,ES,origem,nenhum,62
+RSUL CA,GO,origem,nenhum,274
+RSUL CA,MA,origem,nenhum,30
+RSUL CA,MG,origem,nenhum,648
+RSUL CA,MS,origem,origem,128
+RSUL CA,MT,origem,nenhum,204
+RSUL CA,PA,origem,nenhum,20
+RSUL CA,PB,origem,nenhum,130
+RSUL CA,PE,origem,nenhum,150
+RSUL CA,PI,origem,nenhum,228
+RSUL CA,PR,destino,destino,149
+RSUL CA,PR,fora,destino,2
+RSUL CA,RJ,origem,nenhum,74
+RSUL CA,RN,origem,nenhum,442
+RSUL CA,RO,origem,nenhum,32
+RSUL CA,RR,fora,nenhum,1
+RSUL CA,RR,origem,nenhum,2
+RSUL CA,RS,destino,nenhum,262
+RSUL CA,RS,fora,nenhum,4
+RSUL CA,SC,destino,nenhum,257
+RSUL CA,SE,origem,nenhum,6
+RSUL CA,SP,origem,origem,522
+RSUL CA,TO,origem,nenhum,52
+RSE,AC,destino,nenhum,9
+RSE,AL,destino,nenhum,10
+RSE,AM,destino,nenhum,2
+RSE,AP,destino,nenhum,4
+RSE,BA,destino,nenhum,580
+RSE,CE,destino,nenhum,194
+RSE,DF,destino,nenhum,13
+RSE,ES,destino,nenhum,62
+RSE,GO,destino,nenhum,274
+RSE,MA,destino,nenhum,30
+RSE,MG,destino,nenhum,648
+RSE,MS,destino,destino,128
+RSE,MT,destino,nenhum,204
+RSE,PA,destino,nenhum,20
+RSE,PB,destino,nenhum,130
+RSE,PE,destino,nenhum,150
+RSE,PI,destino,nenhum,228
+RSE,PR,fora,origem,2
+RSE,PR,origem,origem,149
+RSE,RJ,destino,nenhum,74
+RSE,RN,destino,nenhum,442
+RSE,RO,destino,nenhum,32
+RSE,RR,destino,nenhum,2
+RSE,RR,fora,nenhum,1
+RSE,RS,fora,nenhum,4
+RSE,RS,origem,nenhum,262
+RSE,SC,origem,nenhum,257
+RSE,SE,destino,nenhum,6
+RSE,SP,destino,destino,522
+RSE,TO,destino,nenhum,52
