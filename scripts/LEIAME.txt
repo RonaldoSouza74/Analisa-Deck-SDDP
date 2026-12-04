@@ -41,7 +41,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
      de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
      comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
 
-Ele roda as 17 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 18 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -525,6 +525,26 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      gargalos_por_uf.png         circuitos no limite por estado e % das horas com gargalo com circuito
                                  do estado no limite
 
+18. rodar_mapas_vertimento.bat  -> mapas_vertimento.py
+   Mapas do Brasil com o vertimento de cada estado. Só lê os CSVs da etapa 14 (classificacao_resumo.csv
+   e classificacao_usinas.csv), sem nenhum .bin: leva segundos. Pode ser rodado sozinho sobre uma
+   rodada da v16 já feita (basta a etapa 14 ter rodado com a v16).
+   Se você renomeou a pasta resultados_uf (ex.: resultados_uf_2026_v16), informe a pasta do caso ou a
+   própria pasta renomeada: o programa acha a que tem classificacao_vertimento.
+   Saídas em resultados_uf\mapas:
+     mapa_tipo_curtailment.png          uma pizza por estado: tamanho = GWh vertidos no ano; fatias =
+                                        gargalo de rede, soma de circuitos, excesso no sistema e
+                                        restrição operativa (à direita, os totais do SIN)
+     mapa_tipo_curtailment_paineis.png  um mapa por tipo, todos na mesma escala de cor (GWh)
+     mapa_tecnologias.png               uma pizza por estado: fatias = eólica, solar, PCH, biomassa
+     mapa_tecnologias_paineis.png       um mapa por tecnologia, na mesma escala de cor
+     mapa_tipo_curtailment_hidro.png    o mesmo para o vertimento turbinável das hidrelétricas (se a
+                                        etapa 14 classificou as hidrelétricas)
+     mapa_vertimento_uf.csv             os números dos mapas (GWh por estado, tipo e tecnologia)
+   Estado = UF da barra de conexão da usina; renováveis sem geração distribuída; média dos cenários.
+   Nos estados pequenos do litoral (RN, PB, PE, AL, SE, ES, RJ) e no DF a pizza ou o número ficam
+   fora do estado, ligados a ele por uma linha.
+
 SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
    Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários
    GB), a carga por barra (demxba) e o vertimento (vergnd, envetu). Saídas em
@@ -570,6 +590,7 @@ SIN COMPLETO
      etapa 15: diagnostico_hidro (as hidrelétricas do SIN que mais vertem)
      etapa 16: diagnostico_termicas\termicas_SIN.png
      etapa 17: graficos_tabelas (SIN em todos os gráficos)
+     etapa 18: mapas (totais do SIN ao lado de cada mapa de pizzas)
    SITUAÇÃO DA HORA NO SIN: nos estados, a hora conta "com vertimento" com mais de 1 MW. No SIN
    inteiro quase toda hora tem 1 MW vertido em algum lugar; por isso, no balanço (etapa 10) e na
    relação (etapa 8) do SIN o limite é 100 MW (opção --limiar-sin).
