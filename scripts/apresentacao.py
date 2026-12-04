@@ -550,6 +550,9 @@ def main():
     if arq_tec:
         D.imagem('Que tecnologia verte em cada estado', arq_tec,
                  fonte='apresentacao\\tecnologia_uf.png (dados: gargalo_cmo\\vertimento_causa_uf_tecnologia.csv)')
+    D.imagem('Mapa: tecnologias que vertem em cada estado', 'mapas/mapa_tecnologias.png',
+             notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = tecnologias. À direita, os totais do SIN.')
+    D.imagem('Mapa: vertimento de cada tecnologia por estado', 'mapas/mapa_tecnologias_paineis.png', partes=1)
     D.imagem('Usinas que mais vertem', 'graficos_tabelas/usinas_que_mais_vertem.png')
 
     # B. quando
@@ -611,6 +614,10 @@ def main():
         D.imagem('SIN: classificação por hora do dia e mês a mês', 'classificacao_vertimento/classificacao_SIN.png')
         D.imagem('Classificação por subsistema', 'classificacao_vertimento/classificacao_subsistemas.png')
         D.imagem('Classificação por estado', 'classificacao_vertimento/classificacao_estados.png')
+        D.imagem('Mapa: tipo de curtailment em cada estado', 'mapas/mapa_tipo_curtailment.png',
+                 notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os quatro tipos da classificação.')
+        D.imagem('Mapa: vertimento de cada tipo por estado', 'mapas/mapa_tipo_curtailment_paineis.png', partes=1)
+        D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
 
     # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
