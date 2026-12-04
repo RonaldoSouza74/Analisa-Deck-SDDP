@@ -47,6 +47,12 @@ hidrelétricas e térmicas; textos do LEIAME e deste resumo conferidos com o có
 - **Execução:** o usuário roda os `.bat` no Windows (Python 3 + numpy + matplotlib). Resultados em
   `<pasta do caso>\resultados_uf`. O `rodar_tudo.bat` grava tudo o que aparece na janela em
   `resultados_uf\log_rodar_tudo.txt`.
+- **Instalar pacotes Python na máquina da empresa:** a rede bloqueia o pypi.org, então o `pip install`
+  normal não funciona. Solução (01/12/2026): `downloads/pacotes_python_offline/pacotes_python_3.XX.zip`
+  (um por versão do Python, 3.11 a 3.15, Windows 64 bits) com os instaladores `.whl` e o
+  `instalar_pacotes.bat`, que confere a versão do Python e roda
+  `pip install --user --no-index --find-links` (sem internet e sem precisar de administrador).
+  Um pacote novo (ex.: scipy) precisa entrar nesses zips do mesmo jeito.
 
 ## 3. Preferências e regras combinadas com o usuário
 
