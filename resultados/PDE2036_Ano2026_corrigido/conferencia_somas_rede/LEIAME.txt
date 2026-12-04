@@ -12,9 +12,24 @@ Resultado: so RSUL CA e RSE cortam a rede (Sul x resto do SIN). As outras 14 tem
                                     rede x lado pela regra atual (estado), nas somas que cortam
   corte_somas_caminhos.txt          para as que nao cortam: um caminho paralelo (circuitos) da origem
                                     ao destino sem passar pela soma
-Achado a conferir com quem mantem o deck: a linha IGAPO3-BA500/CSEDA2-MG500 01 (e CSEDA2-MG500/
-JANAU3-MG500 01), BA -> MG, esta em operacao em 2026 e nao esta em nenhuma soma; a IGAPO3-BA500/
-JANAU3-MG500 02 esta em NNSE->SE, RECNE, EXPNE e NE->SE. Mesmo incluindo-a, essas 4 somas continuam
-sem cortar a rede (ha caminhos pela Norte-Sul e por 230/138 kV em GO/DF).
+Achado: a linha IGAPO3-BA500/CSEDA2-MG500 01 (codigo 5504, BA -> MG), em operacao em 2026, nao esta
+em nenhuma soma; no deck anterior o mesmo circuito (secionado na SDALM1, IGAPO3/SDALM1 01) estava em
+NNSE->SE, RECNE, EXPNE e NE->SE. Topologicamente, mesmo incluindo-a, essas 4 somas continuam sem cortar
+a rede (ha caminhos pela Norte-Sul e por 230/138 kV em GO/DF), mas eletricamente a EXPNE e a RECNE
+passam a medir 99,9% da exportacao do Nordeste (ver abaixo e pergunta_linha_IGAPO3_CSEDA2.txt).
+
+PTDF DAS SOMAS (feito em 04/12/2026)
+  ptdf_somas.py             fluxo DC sem perdas com as reatancias do deck (linhas, trafos, capacitores
+                            serie) na maior ilha CA de 1/1/2026; referencia C.PAUL-SP500. PTDF = MW a mais
+                            na soma para cada 1 MW injetado na barra e consumido na referencia. Conferido:
+                            calculo direto = calculo adjunto; lei de Kirchhoff fecha (erro 1e-13).
+  ptdf_somas_barras.csv     PTDF de cada soma em cada barra CA da ilha principal
+  ptdf_somas_por_uf.csv     mediana do PTDF nas usinas renovaveis (sem GD) de cada estado
+  pergunta_linha_IGAPO3_CSEDA2.txt   a pergunta sobre a linha e o que os dados respondem
+Resultado principal: as usinas do RN, CE, PB, PE, AL e SE tem PTDF 0,96 na EXPNE e 0,90 na NNSE->SE,
+igual as da BA e do PI. Pela rede, elas estao do lado exportador dessas somas tanto quanto a BA; a
+regra atual da etapa 14 (lado da soma pelo ESTADO das pontas dos circuitos) so as poe na BA e no PI.
 
 Uso: python corte_somas.py <pasta do deck> <pasta das tabelas> <pasta dos scripts> <saida> --ano 2026
+     python ptdf_somas.py <pasta do deck> <pasta das tabelas> <pasta dos scripts> <saida> --ano 2026 [--ramos 5504]
+     (o ptdf_somas.py precisa do pacote scipy: python -m pip install scipy)
