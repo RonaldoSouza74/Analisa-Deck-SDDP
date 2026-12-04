@@ -586,8 +586,9 @@ SIN COMPLETO
    SITUAÇÃO DA HORA NO SIN: nos estados, a hora conta "com vertimento" com mais de 1 MW. No SIN
    inteiro quase toda hora tem 1 MW vertido em algum lugar; por isso, no balanço (etapa 10) e na
    relação (etapa 8) do SIN o limite é 100 MW (opção --limiar-sin).
-   NÚMEROS NO HACHURADO: no balanço (etapa 10), acima de cada barra aparecem os MW vertidos de cada
-   causa (gargalo + excesso; no subsistema: entre + dentro + excesso).
+   BALANÇO (etapa 10): a partir da v16_1 não há mais números acima das barras (ficavam ilegíveis);
+   o MW médio vertido por causa está no título de cada gráfico do meio e no CSV do balanço. A legenda de
+   cores aparece também embaixo dos três gráficos do meio.
 
 APRESENTAÇÃO: rodar_apresentacao.bat  -> apresentacao.py
    Rode depois do rodar_tudo.bat. Monta o PowerPoint

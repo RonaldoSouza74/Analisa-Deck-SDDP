@@ -286,8 +286,8 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
             continue
 
         horas = np.arange(1, 25)
-        fig = plt.figure(figsize=(16, 13.5))
-        gs = fig.add_gridspec(3, 3, height_ratios=[1.15, 1, 1], hspace=0.5, wspace=0.18)
+        fig = plt.figure(figsize=(16, 14.5))
+        gs = fig.add_gridspec(3, 3, height_ratios=[1.15, 1, 1], hspace=0.62, wspace=0.18)
         ax = fig.add_subplot(gs[0, :])
 
         def empilhado(ax, m, larg=0.8, legenda=False):
@@ -295,7 +295,6 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
             # horas sem nenhum caso ficam em branco (NaN), em vez de aparecer como zero
             media = lambda v: np.array([v[m & (hd == h)].mean() if (m & (hd == h)).any() else np.nan for h in range(24)])
             topo_ger = None
-            vals = []
             for k in ('hid', 'ter') + bats[:1] + ('ren',) + tuple(causas):
                 if k == causas[0]:
                     topo_ger = base.copy()                          # topo da geração (sem o vertimento)
@@ -303,21 +302,9 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
                 ax.bar(horas, np.nan_to_num(y), bottom=base, width=larg, color=cor[k], edgecolor=FUNDO, linewidth=0.6,
                        label=rot_c[k] if legenda else None, hatch='//' if k in causas else None)
                 base += np.nan_to_num(y)
-                if k in causas:
-                    vals.append(np.nan_to_num(y))
-            # valores do vertimento hachurado (MW médio) acima de cada barra: uma parcela por causa, na ordem da
-            # legenda (gargalo + excesso; no subsistema: entre + dentro + excesso)
-            fmt = lambda v: f'{v:,.0f}'.replace(',', '.')
-            for h in range(24):
-                partes = [v[h] for v in vals]
-                if sum(partes) >= 1:
-                    txt = ' + '.join(fmt(v) for v in partes) if len([v for v in partes if v >= 0.5]) > 1 else \
-                        fmt(sum(partes))
-                    ax.text(horas[h], base[h], ' ' + txt, ha='center', va='bottom', rotation=90,
-                            fontsize=6 if larg < 0.8 else 6.5, color=TEXTO2)
             topo = np.nanmax(np.concatenate([base, np.nan_to_num(media(S['carga']))]))
             if topo > 0:
-                ax.set_ylim(top=topo * 1.2)                 # espaço para os números acima das barras
+                ax.set_ylim(top=topo * 1.06)
             carga = media(S['carga'])
             if bats:                       # a carga das baterias é consumo: fica acima da carga do grupo
                 cb = np.nan_to_num(media(S['batc']))
@@ -344,9 +331,6 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
         ax.set_title('Média de todas as horas do ano (MW): geração por fonte empilhada; abaixo da linha preta = '
                      f'consumido no {G["rot"]}; contorno roxo = exportado; hachurado no topo = vertido', loc='left',
                      fontsize=10)
-        ax.text(0.998, 0.985, 'números acima das barras = MW vertidos: ' +
-                ' + '.join(rot_c[c].replace('vertimento ', '') for c in causas),
-                transform=ax.transAxes, ha='right', va='top', fontsize=8, color=TEXTO2)
         ax.set_ylabel('MW')
         from matplotlib.patches import Patch
         hs_, ls_ = ax.get_legend_handles_labels()
@@ -370,6 +354,9 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
                          loc='left', fontsize=8.5)
             if j == 0:
                 ax.set_ylabel('MW médio')
+                # a mesma legenda de cores do gráfico de cima, repetida embaixo dos três do meio
+                ax.legend(handles=hs_, loc='upper left', fontsize=8, frameon=False, ncol=5,
+                          bbox_to_anchor=(0, -0.1))
         terceiro = ('bat', 'Baterias: descarga (+) e carga (−)') if bats else ('out', 'Outros: baterias, déficit e diferenças')
         for j, (k, rot) in enumerate((('ter', 'Termelétrica gerada'), ('hid', 'Hidrelétrica gerada'), terceiro)):
             ax = fig.add_subplot(gs[2, j])
@@ -390,7 +377,7 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
                                   label='horas com vertimento por gargalo'),
                             Patch(facecolor='#8a898455', edgecolor='#8a8984', label='horas só com vertimento por excesso'),
                             Patch(facecolor='#2a78d655', edgecolor='#2a78d6', label='horas sem vertimento')],
-                   loc='lower right', ncol=3, fontsize=8.5, frameon=False, bbox_to_anchor=(0.99, 0.325))
+                   loc='lower right', ncol=3, fontsize=8.5, frameon=False, bbox_to_anchor=(0.99, 0.034))
         res_ = S['out']
         fig.suptitle(f'{G["titulo"](uf)} — balanço {artigo} nas horas de vertimento, {ano}',
                      x=0.01, ha='left', fontsize=13, fontweight='bold')
@@ -402,7 +389,7 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
                  f'distribuída (MMGD/OMGD). Hora "com gargalo" = mais de {limiar:g} MW de vertimento por gargalo somado {artigo}: '
                  'quando é pouco, o hachurado quase não aparece (ver o MW médio no título de cada painel).',
                  fontsize=7.5, color=TEXTO2)
-        fig.subplots_adjust(left=0.05, right=0.99, top=0.925, bottom=0.06)
+        fig.subplots_adjust(left=0.05, right=0.99, top=0.93, bottom=0.1)
         fig.savefig(os.path.join(saida, f'balanco_{uf}.png'), dpi=115)
         plt.close(fig)
 
