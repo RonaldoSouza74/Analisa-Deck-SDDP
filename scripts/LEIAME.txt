@@ -522,6 +522,8 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    Mapas do Brasil com o vertimento de cada estado. Só lê os CSVs da etapa 14 (classificacao_resumo.csv
    e classificacao_usinas.csv), sem nenhum .bin: leva segundos. Pode ser rodado sozinho sobre uma
    rodada da v16 já feita (basta a etapa 14 ter rodado com a v16).
+   Se você renomeou a pasta resultados_uf (ex.: resultados_uf_2026_v16), informe a pasta do caso ou a
+   própria pasta renomeada: o programa acha a que tem classificacao_vertimento.
    Saídas em resultados_uf\mapas:
      mapa_tipo_curtailment.png          uma pizza por estado: tamanho = GWh vertidos no ano; fatias =
                                         gargalo de rede, soma de circuitos, excesso no sistema e

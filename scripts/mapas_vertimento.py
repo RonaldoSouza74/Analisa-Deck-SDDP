@@ -24,6 +24,8 @@ O contorno dos estados vem do mapa_uf.json (IBGE), só para desenhar.
 
 Uso:
   python mapas_vertimento.py "<pasta do caso>" [--ano 2030]
+A pasta pode ser a do caso (com resultados_uf), a própria pasta de resultados, ou o caso com a pasta de
+resultados renomeada (ex.: resultados_uf_2026_v16): o programa procura a que tem classificacao_vertimento.
 """
 import argparse
 import collections
@@ -256,13 +258,43 @@ def mapa_paineis(geo, centro, partes, ordem, nomes, titulo, sub, arq, todos=Fals
 
 
 # ----------------------------------------------------------------------------
+def achar_resultados(pasta):
+    """Pasta de resultados com a classificação. Aceita a pasta do caso (com resultados_uf), a própria
+    pasta de resultados, ou uma pasta de resultados renomeada dentro do caso (ex.: resultados_uf_2026_v16)."""
+    pasta = pasta.strip().strip('"')
+    tem = lambda d: os.path.exists(os.path.join(d, 'classificacao_vertimento', 'classificacao_resumo.csv'))  # noqa
+    for d in (os.path.join(pasta, 'resultados_uf'), pasta):
+        if tem(d):
+            return d
+    achados = []
+    if os.path.isdir(pasta):
+        for nome in sorted(os.listdir(pasta)):
+            for d in (os.path.join(pasta, nome), os.path.join(pasta, nome, 'resultados_uf')):
+                if os.path.isdir(d) and tem(d):
+                    achados.append(d)
+    if len(achados) == 1:
+        print(f'Resultados encontrados em: {achados[0]}')
+        return achados[0]
+    if len(achados) > 1:
+        print('Achei mais de uma pasta de resultados com a classificação (etapa 14):')
+        for d in achados:
+            print('  ' + d)
+        print('Rode de novo informando a pasta de resultados desejada (a que tem classificacao_vertimento).')
+        return None
+    print(f'Não achei classificacao_vertimento\\classificacao_resumo.csv em {pasta} nem nas pastas dentro dela: '
+          'rode antes a etapa 14 (rodar_classificacao_vertimento.bat). Mapas não feitos.')
+    return None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('caso')
     p.add_argument('--ano', type=int, default=2030)
     p.add_argument('--saida')
     a = p.parse_args()
-    res = os.path.join(a.caso, 'resultados_uf')
+    res = achar_resultados(a.caso)
+    if res is None:
+        return
     pc = os.path.join(res, 'classificacao_vertimento')
     saida = a.saida or os.path.join(res, 'mapas')
     resumo = ler(os.path.join(pc, 'classificacao_resumo.csv'))
