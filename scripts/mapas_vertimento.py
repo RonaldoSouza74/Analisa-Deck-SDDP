@@ -6,7 +6,11 @@ Por isso roda em segundos depois de uma rodada completa da v16:
   classificacao_vertimento\\classificacao_resumo.csv   GWh de cada estado em cada tipo
   classificacao_vertimento\\classificacao_usinas.csv   GWh de cada usina, com estado e tecnologia
 
-Tipos (os da etapa 14, com o gargalo separado em três partes):
+Tipos desde a v16_4 (etapa 14 com o lado das somas pela REDE, coluna gargalo_rede_parte_soma_GWh):
+  gargalo de rede: linhas e perdas     gargalo_rede_GWh - gargalo_rede_parte_soma_GWh
+  gargalo de rede: somas de circuitos  gargalo_rede_parte_soma_GWh (custo marginal da soma x PTDF da barra)
+  soma no limite sem queda do CMO      gargalo_soma_circuitos_GWh
+Tipos com a etapa 14 da v16 a v16_3 (gargalo separado em três partes pela regra por estado):
   gargalo só de rede          CMO da barra da usina mais de 1 $/MWh abaixo do SIN e nenhuma soma de
                               circuitos no limite com o estado da usina do lado preso;
   gargalo de rede e soma      as duas coisas na mesma hora e cenário (o CMO separou E havia soma no
@@ -66,6 +70,17 @@ EXPLICA_GARGALO = ('Só de rede: o CMO da barra da usina ficou mais de\n1 $/MWh 
                    'Rede e soma (coincidentes): as duas coisas na\nmesma hora e cenário.\n'
                    'Só por soma: soma de circuitos no limite com o\nestado do lado preso, mas o CMO da barra não\n'
                    'ficou abaixo do SIN (diferença < 1 $/MWh).')
+# desde a v16_4 a etapa 14 decide o lado das somas pela REDE (PTDF) e divide a queda do CMO entre as somas e
+# o resto da rede: os nomes passam a ser estes quando o classificacao_resumo.csv tem gargalo_rede_parte_soma_GWh
+TIPOS_REDE = [('gargalo_so_rede', 'gargalo de rede: linhas e perdas', '#e34948'),
+              ('gargalo_rede_e_soma', 'gargalo de rede: somas de circuitos', '#9b2a7e'),
+              ('gargalo_soma_circuitos', 'soma no limite sem queda do CMO', '#6250d6'),
+              TIPOS[3], TIPOS[4]]
+EXPLICA_REDE = ('Gargalo de rede: o CMO da barra da usina ficou mais\nde 1 $/MWh abaixo do SIN. A queda foi dividida:\n'
+                '- parte das somas de circuitos = custo marginal de\n  cada soma x PTDF da barra (quanto da injeção\n'
+                '  da usina passa pela soma, pelas reatâncias do deck);\n- o resto: linhas individuais no limite e perdas.\n'
+                'Soma sem queda do CMO: soma no limite segurando\na usina pela rede, mas o CMO da barra não ficou\n'
+                'mais de 1 $/MWh abaixo do SIN.')
 ORDEM_TEC = ['Eolica', 'Solar', 'PCH', 'Biomassa']          # ordem das fatias (cores vizinhas distintas)
 COR_OUTRA = '#8c8b84'
 SEM_DADO = '#ecebe6'
@@ -107,7 +122,8 @@ def n(x):
 def separa_tipos(r):
     """GWh de cada tipo de uma linha do classificacao_resumo.csv, com o gargalo de rede separado em
     "só de rede" e "rede e soma" (gargalo_rede_com_soma_no_limite_GWh)."""
-    rede, rede_soma = n(r.get('gargalo_rede_GWh')), n(r.get('gargalo_rede_com_soma_no_limite_GWh'))
+    rede = n(r.get('gargalo_rede_GWh'))
+    rede_soma = n(r.get('gargalo_rede_parte_soma_GWh', r.get('gargalo_rede_com_soma_no_limite_GWh')))
     rede_soma = min(max(rede_soma, 0.0), rede)
     d = {k: n(r.get(f'{k}_GWh')) for k in ('gargalo_soma_circuitos', 'excesso_sistema', 'restricao_operativa')}
     d['gargalo_so_rede'] = rede - rede_soma
@@ -446,6 +462,10 @@ def main():
         print('O classificacao_resumo.csv é de uma versão anterior à v16 (sem excesso no sistema x restrição '
               'operativa): rode de novo a etapa 14 com a v16. Mapas não feitos.')
         return
+    global TIPOS, EXPLICA_GARGALO
+    pela_rede = 'gargalo_rede_parte_soma_GWh' in resumo[0]
+    if pela_rede:
+        TIPOS, EXPLICA_GARGALO = TIPOS_REDE, EXPLICA_REDE
     g = carregar_geo()
     if g is None:
         print('Não achei o mapa_uf.json na pasta dos programas. Mapas não feitos.')
@@ -469,14 +489,17 @@ def main():
         gar = {u: {k: d[k] for k in GARGALOS} for u, d in uf_ren.items()}
         if any(sum(d.values()) > 0 for d in gar.values()):
             mapa_pizzas(geo, centro, gar, GARGALOS, ck, nk,
-                        f'Vertimento renovável por gargalo: rede, soma de circuitos ou os dois, {a.ano}',
+                        (f'Vertimento renovável por gargalo: linhas, somas de circuitos e soma sem queda do CMO, '
+                         f'{a.ano}' if pela_rede else
+                         f'Vertimento renovável por gargalo: rede, soma de circuitos ou os dois, {a.ano}'),
                         'Só o vertimento classificado como gargalo. Renováveis sem geração distribuída. ' + base,
                         {k: sin_ren.get(k, 0) for k in GARGALOS}, os.path.join(saida, 'mapa_gargalos.png'),
                         nota=EXPLICA_GARGALO, rotulo_sin='GWh vertidos por gargalo no ano',
                         rotulo_tam='tamanho = GWh vertidos por gargalo no ano')
             feitos.append('mapa_gargalos.png')
         pain = {u: dict(d, gargalo_total=sum(d[k] for k in GARGALOS)) for u, d in uf_ren.items()}
-        nk_p = dict(nk, gargalo_total='gargalo total (só rede + rede e soma + só soma)')
+        nk_p = dict(nk, gargalo_total=('gargalo total (rede: linhas e somas + soma sem queda do CMO)' if pela_rede
+                                       else 'gargalo total (só rede + rede e soma + só soma)'))
         ordem_p = GARGALOS + ['gargalo_total', 'excesso_sistema', 'restricao_operativa']
         if mapa_paineis(geo, centro, pain, ordem_p, nk_p,
                         f'Vertimento renovável por estado em cada tipo de curtailment, {a.ano}',
@@ -541,7 +564,10 @@ def main():
         gar_s = {s: {k: d[k] for k in GARGALOS} for s, d in sr.items()}
         if any(sum(d.values()) > 0 for d in gar_s.values()):
             mapa_pizzas(geo, G['pos'], gar_s, GARGALOS, ck, nk,
-                        f'Vertimento renovável por gargalo em cada subsistema: rede, soma de circuitos ou os dois, {a.ano}',
+                        (f'Vertimento renovável por gargalo em cada subsistema: linhas, somas de circuitos e soma '
+                         f'sem queda do CMO, {a.ano}' if pela_rede else
+                         f'Vertimento renovável por gargalo em cada subsistema: rede, soma de circuitos ou os dois, '
+                         f'{a.ano}'),
                         'Só o vertimento classificado como gargalo. Renováveis sem geração distribuída. ' + base_s,
                         {k: sin_ren.get(k, 0) for k in GARGALOS},
                         os.path.join(saida, 'mapa_gargalos_subsistemas.png'),

@@ -4,8 +4,11 @@ PACOTE AGREGACAO_UF - análise por estado das saídas do SDDP
 O QUE PRECISA
 -------------
 - Python 3 (python.org, marcando "Add python.exe to PATH" na instalação, ou Anaconda).
-- Pacotes numpy e matplotlib (e python-pptx para a apresentação). No Prompt de Comando, uma vez só:
-      python -m pip install numpy matplotlib python-pptx
+- Pacotes numpy e matplotlib (e python-pptx para a apresentação; scipy para a etapa 14 decidir o lado
+  das somas de circuitos pela rede, desde a v16_4). No Prompt de Comando, uma vez só:
+      python -m pip install numpy matplotlib python-pptx scipy
+  Se a rede da empresa bloqueia o pip: use o pacotes_python_3.XX.zip da sua versão do Python
+  (instalar_pacotes.bat) e depois o scipy_python_3.XX.zip (instalar_scipy.bat): instalam sem internet.
 - A pasta do caso SDDP com:
       * as saídas em .hdr + .bin: gergnd, vergnd, businj (ou bus_inj), cmgbus, acline_flow,
         transformer_flow, gerhid, gerter e demxba; se houver, também envetu, cmgsuc, cmglnk,
@@ -461,36 +464,68 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      1ª etapa (rede elétrica): CMO da barra da usina x CMO do SIN PONDERADO PELA DEMANDA
         (soma do CMO x carga de cada barra / carga total, barras CA com carga no demxba).
         Mais de 1 $/MWh abaixo -> GARGALO DE REDE.
-     2ª etapa (só para o que não é gargalo pelo CMO): se nessa hora alguma SOMA DE CIRCUITOS do deck
-        está no limite (cmgsuc diferente de zero; sem cmgsuc, fluxo >= 99% do limite) e o estado da
-        usina está do LADO PRESO da soma -> GARGALO POR SOMA DE CIRCUITOS.
-        Lado preso: com a soma no limite superior, os estados do lado de origem; no inferior, os do
-        lado de destino (pelas pontas dos circuitos da soma, como na etapa 12). É uma aproximação por
-        estado: todas as usinas do estado do lado preso contam como atrás da soma.
+     SOMAS DE CIRCUITOS PELA REDE (desde a v16_4): o PTDF diz quanto de 1 MW injetado na barra da
+        usina passa por cada soma de circuitos do deck (fluxo DC sem perdas, com as reatâncias das
+        linhas e trafos do deck na data de cada mês; maior ilha CA). Com o custo marginal de cada soma
+        (cmgsuc, em $/MWh), a parte da queda do CMO da barra que vem das somas é
+            soma, em todas as somas no limite, de  - custo da soma x (PTDF da barra - PTDF médio do SIN)
+        (PTDF médio do SIN ponderado pela carga das barras, o mesmo peso do CMO do SIN).
+        - No GARGALO DE REDE da 1ª etapa, o vertimento é dividido na proporção da queda do CMO:
+          parte das somas / (CMO do SIN - CMO da barra) vai para "gargalo de rede: somas de circuitos";
+          o resto fica em "gargalo de rede: linhas e perdas" (linhas individuais no limite, perdas).
+          Ex.: CMO do SIN 100, barra 30 (queda 70); soma no limite com custo -60 e PTDF 0,67 (parte
+          das somas = 40) -> 40/70 do vertimento dessa hora vai para as somas e 30/70 para as linhas.
+          Somas feitas só de elos CC (ex.: MAD->SE, Madeira) não têm PTDF: o fluxo do elo é decidido
+          pelo SDDP, não pelas reatâncias. O efeito delas fica na parte "linhas e perdas" (a tela avisa).
+     2ª etapa (só para o que não é gargalo pelo CMO): se a parte das somas passa de 1 $/MWh (a mesma
+        tolerância), a soma no limite está segurando a usina pela rede, mas o CMO da barra não
+        separou do SIN -> SOMA NO LIMITE SEM QUEDA DO CMO (é o "gargalo por soma de circuitos").
+        Assim RN, CE, PB, PE... entram nas somas do Nordeste se a rede diz que estão atrás delas
+        (pela regra por estado da v16_3, só a BA e o PI entravam, pelas pontas dos circuitos).
+        Sem o cmgsuc: a usina conta como atrás de uma soma no limite se PTDF da barra - PTDF do SIN
+        >= 0,5 (--ptdf-minimo; no limite inferior, <= -0,5), sem dividir pelo preço.
+        CONFERÊNCIA AUTOMÁTICA (validacao_ptdf.txt): no 1º cenário, nas horas com soma no limite,
+        (queda do CMO da barra) / (parte das somas) deve dar perto de 1. Fora de 0,67 a 1,5 (unidade
+        ou sinal do cmgsuc diferentes do esperado), a divisão pela rede NÃO é usada e o programa volta
+        para a regra por estado, avisando na tela. Se houver businj, também compara a soma calculada
+        (PTDF x injeção das barras) com o sumcir do SDDP, soma por soma.
+        Sem o pacote scipy, ou com --lado estado, usa a regra por ESTADO da v16_3: soma no limite e
+        o estado da usina do lado preso (origem no limite superior, destino no inferior, pelas
+        pontas dos circuitos da soma, como na etapa 12).
      3ª etapa (o que sobra): CMO do SIN (ponderado) no momento até 20 $/MWh (--limite-excesso,
         perto do custo de corte das renováveis) -> EXCESSO NO SISTEMA (sobra energia de verdade);
         acima disso -> RESTRIÇÃO OPERATIVA: não sobra energia, mas a usina verte obrigada por uma
         regra que não aparece no CMO (defluência mínima, hidrograma, limite de geração, rampa).
         Ex.: hidrelétricas vertendo à noite com o CMO do SIN a ~240 $/MWh.
-   Também conta o gargalo de rede que coincide com soma no limite (confirmado pelas duas etapas).
-   Precisa: cmgbus, demxba, vergnd, envetu, sumcir e cmgsuc (.hdr/.bin); csumcirc.dat,
-   sumcircelements.dat, sumcircub_b004m.dat, sumcirclb_b004m.dat e hrbmap??.dat do deck. Sem o sumcir,
-   faz só a 1ª etapa (avisa na tela).
+   Precisa: cmgbus, demxba, vergnd, envetu, sumcir e cmgsuc (.hdr/.bin; businj se houver, para a
+   conferência); csumcirc.dat, sumcircelements.dat, sumcircub_b004m.dat, sumcirclb_b004m.dat,
+   hrbmap??.dat, dcirc.dat, mcirc.dat, circstatus_b004m.dat, dtrans.dat, mtrans.dat,
+   transtatus_b004m.dat e (se houver) dseriescap.dat/mseriescap.dat do deck. Sem o sumcir, faz só a
+   1ª etapa (avisa na tela).
    Saídas em resultados_uf\classificacao_vertimento:
      classificacao_resumo.csv          SIN, subsistemas e estados: GWh e % de cada classe, por fonte
      classificacao_mensal.csv          o mesmo, mês a mês
      classificacao_perfil_horario.csv  MW médio de cada classe por hora do dia
      classificacao_usinas.csv          cada usina: GWh de cada classe
-     somas_responsaveis.csv            cada soma: % das horas no limite, estados do lado preso,
-                                       vertimento que só é gargalo pela soma e gargalo de rede na
-                                       mesma hora (coincidência)
+     somas_responsaveis.csv            cada soma: % das horas no limite, estados atrás dela (pela
+                                       rede: PTDF mediano das usinas do estado >= 0,5), GWh de soma
+                                       sem queda do CMO e GWh da parte da soma no gargalo de rede
+                                       (cada hora repartida entre as somas pela contribuição de cada
+                                       uma). Com --lado estado: estados do lado preso e coincidência.
+     somas_responsaveis_por_estado.csv cada soma x estado: PTDF mediano das usinas (barra - SIN) e os
+                                       GWh atribuídos àquela soma naquele estado
+     validacao_ptdf.txt                a conferência automática (lado usado e por quê)
      funil_SIN.png                     vertimento total -> 1ª etapa -> 2ª etapa -> excesso
      classificacao_estados.png, classificacao_subsistemas.png  GWh e % de cada classe
      classificacao_SIN.png, por_estado\classificacao_<UF>.png, por_subsistema\classificacao_<ID>.png
                                        por hora do dia (MW médio) e mês a mês (GWh), com os valores
-     somas_responsaveis.png            vertimento coincidente com cada soma e % das horas no limite
+     somas_responsaveis.png            vertimento atribuído a cada soma e % das horas no limite
+   No classificacao_resumo.csv, a coluna gargalo_rede_parte_soma_GWh (pela rede) substitui a
+   gargalo_rede_com_soma_no_limite_GWh (pelo estado); gargalo_rede_GWh continua sendo o gargalo de
+   rede inteiro (linhas + somas) e gargalo_soma_circuitos_GWh a soma no limite sem queda do CMO.
    O .bat pergunta se é para refazer só os gráficos (sem ler os .bin) quando os CSVs já existem.
-   Opções: --tolerancia 1 ($/MWh), --carregamento 99 (%), --limite-excesso 20 ($/MWh), --so-graficos.
+   Opções: --tolerancia 1 ($/MWh), --carregamento 99 (%), --limite-excesso 20 ($/MWh), --so-graficos,
+   --lado rede|estado (padrão rede), --ptdf-minimo 0.5 (só sem cmgsuc).
 
 15. rodar_diagnostico_hidro.bat  -> diagnostico_hidro.py
    As hidrelétricas com mais vertimento turbinável (--usinas 12), hora a hora e cenário a cenário:
@@ -533,11 +568,11 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    própria pasta renomeada: o programa acha a que tem classificacao_vertimento.
    Saídas em resultados_uf\mapas:
      mapa_tipo_curtailment.png          uma pizza por estado: tamanho = GWh vertidos no ano; fatias =
-                                        gargalo só de rede, gargalo de rede e soma de circuitos
-                                        (coincidentes), gargalo só por soma de circuitos, excesso no
+                                        gargalo de rede pelas linhas, gargalo de rede pelas somas de
+                                        circuitos, soma no limite sem queda do CMO, excesso no
                                         sistema e restrição operativa (à direita, os totais do SIN)
      mapa_gargalos.png                  só o vertimento por gargalo: tamanho da pizza = GWh de gargalo
-                                        do estado; fatias = só rede, rede e soma, só soma
+                                        do estado; fatias = linhas, somas, soma sem queda do CMO
      mapa_tipo_curtailment_paineis.png  um mapa por tipo e um do gargalo total, todos na mesma escala
                                         de cor (GWh)
      mapa_tecnologias.png               uma pizza por estado: fatias = eólica, solar, PCH, biomassa
@@ -556,8 +591,15 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      Xingu, Belo Monte, Teles Pires, Tapajós, Ivaiporã, Imperatriz) fica na posição mediana das suas
      barras (latitude e longitude do barras_uf.csv), ligada a ela por uma linha quando precisa ser
      afastada. Região sem vertimento aparece com a sigla e "(0 GWh)".
-   O GARGALO EM TRÊS PARTES (desde a v16_2), com os números que a etapa 14 já grava no
-   classificacao_resumo.csv (não precisa refazer a etapa 14):
+   O GARGALO EM TRÊS PARTES, COM O LADO DAS SOMAS PELA REDE (desde a v16_4, com a etapa 14 da v16_4):
+     - gargalo de rede: linhas e perdas (vermelho): a parte da queda do CMO da barra que NÃO vem das
+       somas de circuitos (= gargalo_rede_GWh - gargalo_rede_parte_soma_GWh);
+     - gargalo de rede: somas de circuitos (vinho): a parte da queda do CMO que vem das somas
+       (custo marginal da soma x PTDF da barra) (= gargalo_rede_parte_soma_GWh);
+     - soma no limite sem queda do CMO (roxo): a soma segura a usina pela rede, mas o CMO da barra
+       não ficou mais de 1 $/MWh abaixo do SIN (= gargalo_soma_circuitos_GWh).
+   Com um classificacao_resumo.csv da etapa 14 da v16 a v16_3 (ou com --lado estado), os mapas
+   mostram as três partes antigas, pela regra por estado (desde a v16_2):
      - só de rede: o CMO da barra da usina ficou mais de 1 $/MWh abaixo do CMO do SIN e nenhuma soma
        de circuitos estava no limite com o estado da usina do lado preso
        (= gargalo_rede_GWh - gargalo_rede_com_soma_no_limite_GWh);
@@ -674,6 +716,10 @@ TABELAS DE ESTADO PARA OUTRO DECK: rodar_tabelas_uf.bat  -> barras_uf.py
 SE DER ERRO
 -----------
 - "numpy/matplotlib não está instalado": rode  python -m pip install numpy matplotlib
+  (rede da empresa bloqueando o pip: pacotes_python_3.XX.zip, instalar_pacotes.bat)
+- Etapa 14 avisa "o pacote scipy não está instalado": python -m pip install scipy ou, sem internet,
+  o scipy_python_3.XX.zip da sua versão do Python (instalar_scipy.bat); sem ele, o
+  lado das somas de circuitos fica pela regra por estado (a da v16_3).
 - "'python' não é reconhecido": reinstale o Python marcando "Add python.exe to PATH",
   ou rode os .bat pelo Anaconda Prompt.
 - "o .bin tem X bytes, mas o .hdr indica Y": o .bin está incompleto ou é de outra rodada.

@@ -21,7 +21,9 @@ Aqui ficam as versoes anteriores, sem apagar nenhuma:
          curtailment e tecnologia (so le os CSVs da etapa 14); mapas nos slides da apresentacao
   v16_2  (04/12/2026) + mapas com o gargalo em tres partes (so de rede, rede e soma de
          circuitos coincidentes, so por soma) e mapa_gargalos.png; textos do LEIAME corrigidos
-  atual  v16_3 (04/12/2026) + mapas de pizzas tambem por subsistema (etapa 18)
+  v16_3  (04/12/2026) + mapas de pizzas tambem por subsistema (etapa 18)
+  atual  v16_4 (04/12/2026) + etapa 14 decide o lado das somas de circuitos pela REDE (PTDF do deck x
+         custo marginal da soma) e divide o gargalo de rede entre linhas e somas; precisa do scipy
 
 As versoes v12, v13, v13_1 e v14 tambem tem uma etiqueta (tag) no GitHub com o mesmo nome.
-As versoes v14_1, v15, v16, v16_1 e v16_2 nao tem etiqueta: ficam so nesta pasta.
+As versoes v14_1, v15, v16, v16_1, v16_2 e v16_3 nao tem etiqueta: ficam so nesta pasta.

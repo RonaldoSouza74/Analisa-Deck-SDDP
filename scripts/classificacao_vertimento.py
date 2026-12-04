@@ -10,10 +10,19 @@ envetu), em cada hora e cenário do ano:
          -> GARGALO DE REDE (a energia está presa atrás de linhas no limite)
      senão -> segue para a 2ª etapa (pelo CMO não há gargalo)
 
-  2ª ETAPA - SOMAS DE CIRCUITOS (restrições de intercâmbio do deck: EXPN, NNSE->SE, RECNE...)
-     se nessa hora alguma soma de circuitos está NO LIMITE e o estado da usina está do LADO
-     PRESO dessa soma -> GARGALO POR SOMA DE CIRCUITOS
+  SOMAS DE CIRCUITOS PELA REDE (desde a v16_4; restrições de intercâmbio do deck: EXPN, NNSE->SE...)
+     PTDF (ptdf_rede.py) = quanto de 1 MW injetado na barra passa por cada soma (fluxo DC com as
+     reatâncias do deck). Parte da queda do CMO da barra que vem das somas:
+         - soma_k custo marginal da soma k (cmgsuc, $/MWh) x (PTDF_k da barra - PTDF_k médio do SIN)
+     No gargalo de rede, essa parte / (CMO do SIN - CMO da barra), entre 0 e 1, é a fração do
+     vertimento que vai para "gargalo de rede: somas de circuitos" (o resto: linhas e perdas).
+
+  2ª ETAPA - SOMA NO LIMITE SEM QUEDA DO CMO (para o que não é gargalo pelo CMO)
+     parte das somas > tolerância -> GARGALO POR SOMA DE CIRCUITOS (a soma segura a usina pela rede,
+     mas o CMO da barra não separou do SIN)
      senão -> segue para a 3ª etapa
+     Sem scipy, com --lado estado ou se a conferência da unidade do cmgsuc falhar (validacao_ptdf.txt):
+     regra por ESTADO da v16_3 - soma no limite e o estado da usina do LADO PRESO dela.
 
   3ª ETAPA - CMO DO SIN NO MOMENTO (o que não é gargalo de rede nem de soma de circuitos)
      CMO do SIN (ponderado pela demanda) até 20 $/MWh (--limite-excesso, perto do custo de corte das
@@ -22,20 +31,19 @@ envetu), em cada hora e cenário do ano:
      uma regra que não aparece no CMO (defluência mínima, hidrograma, restrição de geração, rampa...)
 
   Soma no limite (igual à etapa 12): cmgsuc diferente de zero (custo marginal da restrição); se o
-  cmgsuc não estiver na pasta, fluxo (sumcir) >= 99% do limite (--carregamento). Lado preso: com a
-  soma no limite superior, os estados do lado de ORIGEM da soma; no inferior, os do lado de DESTINO
-  (lados pelas pontas dos circuitos da soma, como na etapa 12). É uma aproximação por estado: todas
-  as usinas do estado do lado preso contam como atrás da soma.
-
-  O gargalo de rede também é contado "com soma de circuitos no limite" quando, além do CMO, alguma
-  soma estava no limite com o estado do lado preso (confirmação pelas duas etapas).
+  cmgsuc não estiver na pasta, fluxo (sumcir) >= 99% do limite (--carregamento) e, pela rede, a usina
+  conta como atrás da soma se PTDF da barra - PTDF do SIN >= --ptdf-minimo (0,5). Pela regra por
+  estado: com a soma no limite superior, os estados do lado de ORIGEM da soma; no inferior, os do lado
+  de DESTINO (pelas pontas dos circuitos da soma, como na etapa 12).
 
 Saídas (em <caso>\\resultados_uf\\classificacao_vertimento):
   classificacao_resumo.csv       SIN, cada subsistema e cada estado: GWh e % de cada classe, por fonte
   classificacao_mensal.csv       o mesmo, mês a mês
   classificacao_perfil_horario.csv  MW médio de cada classe por hora do dia (e o CMO de referência)
   classificacao_usinas.csv       cada usina: GWh de cada classe
-  somas_responsaveis.csv         cada soma: horas no limite, lado preso e o vertimento coincidente
+  somas_responsaveis.csv         cada soma: horas no limite, estados atrás dela e o vertimento atribuído
+  somas_responsaveis_por_estado.csv   (pela rede) cada soma x estado: PTDF mediano e GWh atribuídos
+  validacao_ptdf.txt             conferência da unidade do cmgsuc e do fluxo das somas (pela rede)
   funil_SIN.png                  vertimento total -> 1ª etapa (CMO) -> 2ª etapa (somas) -> excesso
   classificacao_estados.png, classificacao_subsistemas.png   GWh de cada classe por estado/subsistema
   classificacao_SIN.png, por_estado\\classificacao_<UF>.png, por_subsistema\\classificacao_<ID>.png
@@ -51,7 +59,9 @@ dtrans.dat e ddcline.dat do deck; e as tabelas barras_uf.csv, usinas_renovaveis_
 conexoes_usinas_uf.csv.
 """
 import argparse
+import collections
 import csv
+import datetime
 import os
 import sys
 import time
@@ -62,6 +72,7 @@ from agrega_saidas_uf import mes_ano, ids_subsistemas                           
 from gargalo_cmo import abrir, bloco, mapear_usinas                              # noqa: E402
 from somas_circuitos import (ler_somas, ler_membros, mapa_blocos, limites_deck, ler_limites_tempo,  # noqa: E402
                              limites_sddp, cadastro, descrever_membros, achar_coluna)
+from ptdf_rede import PTDFPorData, scipy_disponivel                            # noqa: E402
 from graficos_uf import ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa: E402
 
 CLASSES = [('rede', 'gargalo de rede (CMO)', '#e34948'),
@@ -145,7 +156,7 @@ def preparar_somas(a, ufs, subs):
     print(f'  {S} somas de circuitos no sumcir; limite pelo ' +
           ('cmgsuc (custo marginal da restrição)' if suc is not None else f'fluxo >= {a.carregamento:g}%'))
     return dict(somas=somas, lados=lados, mapa=mapa, UB=UB, LB=LB, fl=fl, suc=suc, cf=cf, cs=cs, S=S,
-                OU=OU, DU=DU, OS=OS, DS=DS)
+                OU=OU, DU=DU, OS=OS, DS=DS, membros=[membros.get(s['codigo'], []) for s in somas])
 
 
 def somas_no_limite(SC, e, c, m, frac):
@@ -173,6 +184,222 @@ def somas_no_limite(SC, e, c, m, frac):
 
 
 # ----------------------------------------------------------------------------
+# Lado da soma pela REDE (PTDF x custo marginal da soma) - desde a v16_4
+# ----------------------------------------------------------------------------
+def preparar_rede(a, SC, cmg, M):
+    """PTDF das somas em cada coluna do cmgbus, por mês. None se não der (sem scipy ou sem rede)."""
+    if not scipy_disponivel():
+        print('  AVISO: o pacote scipy não está instalado: o lado das somas volta a ser decidido pelo ESTADO '
+              '(regra da v16_3). Para instalar: python -m pip install scipy (ou, sem internet, o instalar_scipy.bat do '
+              'scipy_python_3.XX.zip da sua versão do Python).')
+        return None
+    try:
+        pp = PTDFPorData(a.caso, SC['membros'])
+    except Exception as ex:                                       # noqa: BLE001
+        print(f'  AVISO: não consegui ler a rede do deck para o PTDF ({ex}): volto para a regra por estado')
+        return None
+    cod = {b['nome']: int(b['codigo']) for b in M['barras']}
+    col_cod = [cod.get(nm, -1) for nm in cmg['nomes']]
+    cache = {}
+
+    def pcol(m):
+        r = pp.em(datetime.date(a.ano, m, 1))
+        if id(r) not in cache:
+            P = np.full((len(col_cod), SC['S']), np.nan)
+            for j, c_ in enumerate(col_cod):
+                i = r['barras'].get(c_)
+                if i is not None:
+                    P[j] = r['P'][i]
+            cache[id(r)] = P
+            print(f"  PTDF das somas com a rede de 1/{m}/{a.ano}: {len(r['barras'])} barras na maior ilha CA, "
+                  f"{r['n_ramos']} ramos; {int(np.isfinite(P[:, 0]).sum()) if SC['S'] else 0} barras do cmgbus "
+                  'com PTDF')
+            sem = [s['nome'] for s, nk, mem in zip(SC['somas'], r['membros_achados'], SC['membros']) if mem and not nk]
+            if sem:
+                print('  AVISO: somas sem linha ou trafo em operação na maior ilha CA (só elos CC?), sem PTDF; o efeito '
+                      'delas fica em "linhas e perdas": ' + ', '.join(sem))
+        return cache[id(r)]
+
+    suc = SC['suc']
+    fsuc = (1000.0 if suc['unidade'].strip().lower().startswith('k') else 1.0) if suc is not None else 1.0
+    return dict(pcol=pcol, precos=suc is not None, fsuc=fsuc, unidade=suc['unidade'].strip() if suc else '')
+
+
+def precos_somas(SC, R, e, c, nh):
+    """Custo marginal de cada soma ($/MWh), horas x somas (zero sem cmgsuc ou fora do limite)."""
+    Dz = np.zeros((nh, SC['S']))
+    if R['precos']:
+        B = bloco(SC['suc'], e, c)
+        ok = SC['cs'] >= 0
+        Dz[:, ok] = B[:, SC['cs'][ok]] * R['fsuc']
+    return Dz
+
+
+def ptdf_sin(Pca, D):
+    """PTDF médio do SIN em cada hora, ponderado pela carga das barras (o mesmo peso do CMO do SIN)."""
+    v = np.isfinite(Pca[:, 0]) if Pca.shape[1] else np.zeros(Pca.shape[0], bool)
+    Dv = D[:, v]
+    dt = Dv.sum(axis=1)
+    media = Pca[v].mean(axis=0) if v.any() else np.zeros(Pca.shape[1])
+    return np.where(dt[:, None] > 0, (Dv @ Pca[v]) / np.where(dt > 0, dt, 1)[:, None], media[None, :])
+
+
+def validar_rede(a, SC, R, cmg, dem, dcols, fator_d, ca_cols, estagios, saida):
+    """Confere, no 1º cenário, se o PTDF do deck e o custo marginal das somas explicam o CMO das barras.
+    (1) unidade/sinal: nas horas com soma no limite, queda do CMO da barra (SIN - barra) dividida pela parte
+        atribuída às somas, nas barras em que essa parte é grande: a mediana deve ficar perto de 1;
+    (2) se houver businj: soma calculada = PTDF x injeção das barras, comparada com o sumcir do SDDP.
+    Devolve (ok, texto)."""
+    linhas = []
+    inj = None
+    for nm in ('businj', 'bus_inj'):
+        if os.path.exists(os.path.join(a.caso, nm + '.hdr')) and os.path.exists(os.path.join(a.caso, nm + '.bin')):
+            inj = abrir(a.caso, nm)
+            if inj['horas'] != cmg['horas']:
+                inj = None
+            break
+    col_inj = {n_: i for i, n_ in enumerate(inj['nomes'])} if inj else {}
+    razoes, n_h = [], 0
+    err = [[] for _ in range(SC['S'])]
+    ref_f = [[] for _ in range(SC['S'])]
+    for e in estagios:
+        if n_h >= 300:
+            break
+        m = mes_ano(cmg, e)[0]
+        Pcol = R['pcol'](m)
+        P = bloco(cmg, e, 0)
+        nh = P.shape[0]
+        Dz = precos_somas(SC, R, e, 0, nh)
+        at = np.abs(Dz).max(axis=1) > 1e-9 if SC['S'] else np.zeros(nh, bool)
+        if not at.any():
+            continue
+        Pca = P[:, ca_cols]
+        D = np.clip(bloco(dem, e, 0)[:, np.clip(dcols, 0, None)] * fator_d, 0, None)
+        D[:, dcols < 0] = 0
+        dt = D.sum(axis=1)
+        ref = np.where(dt > 0, (Pca * D).sum(axis=1) / np.where(dt > 0, dt, 1), np.median(Pca, axis=1))
+        Pc = Pcol[ca_cols]
+        Ps = ptdf_sin(Pc, D)
+        v = np.isfinite(Pc[:, 0])
+        for hh in np.nonzero(at)[0]:
+            x = -(Pc[v] - Ps[hh]) @ Dz[hh]                       # parte da queda atribuída às somas, por barra
+            y = ref[hh] - Pca[hh, v]                             # queda do CMO da barra em relação ao SIN
+            xm = np.abs(x).max() if x.size else 0.0
+            s = np.abs(x) >= 0.2 * xm
+            if xm > 0 and s.sum() >= 3:
+                razoes.append((xm, np.median(y[s] / x[s])))
+                n_h += 1
+        if inj is not None:
+            ci = np.array([col_inj.get(cmg['nomes'][j], -1) for j in np.asarray(ca_cols)[v]])
+            I = bloco(inj, e, 0)[at][:, np.clip(ci, 0, None)]
+            I[:, ci < 0] = 0
+            calc = I @ Pc[v]
+            F = bloco(SC['fl'], e, 0)[at][:, SC['cf']]
+            for j in range(SC['S']):
+                err[j].extend(np.abs(calc[:, j] - F[:, j]))
+                ref_f[j].extend(np.abs(F[:, j]))
+    ok = True
+    if n_h:
+        razoes.sort(key=lambda z: -z[0])                    # as horas em que as somas pesam mais no CMO
+        rz = float(np.median([z[1] for z in razoes[:max(1, (len(razoes) + 1) // 2)]]))
+        linhas.append(f'(1) {n_h} horas do 1º cenário com soma no limite: queda do CMO da barra / parte das somas '
+                      f'= {rz:.2f} (mediana; 1 = o custo marginal das somas x PTDF explica a queda; unidade do '
+                      f'cmgsuc: {R["unidade"]}, multiplicado por {R["fsuc"]:g})')
+        if not 0.67 <= rz <= 1.5:
+            ok = False
+            linhas.append('    FORA da faixa 0,67 a 1,5: a unidade ou o sinal do cmgsuc não batem com o cmgbus. '
+                          'A divisão pela rede NÃO foi usada; o lado das somas ficou pela regra por ESTADO.')
+    elif R['precos']:
+        linhas.append('(1) nenhuma hora do 1º cenário com soma no limite (cmgsuc diferente de zero): '
+                      'nada a conferir na unidade')
+    else:
+        pm = a.ptdf_minimo
+        linhas.append(f'(1) sem cmgsuc: o lado de cada soma é decidido só pelo PTDF (>= {pm:g} no limite superior, '
+                      f'<= -{pm:g} no inferior), sem dividir pelo preço')
+    if inj is not None and any(ref_f):
+        linhas.append('(2) soma calculada (PTDF x injeção das barras, businj) x sumcir do SDDP, horas com soma no '
+                      'limite do 1º cenário (diferença mediana em MW e em % do fluxo mediano):')
+        for j, s in enumerate(SC['somas']):
+            if err[j]:
+                fm = float(np.median(ref_f[j]))
+                em = float(np.median(err[j]))
+                linhas.append(f'      {s["nome"]:<18} diferença {em:9.1f} MW  ({100 * em / fm if fm > 0 else 0:5.1f}% '
+                              f'de {fm:,.0f} MW)'.replace(',', '.'))
+        linhas.append('    Diferenças grandes numa soma: perto dela há elo CC ou perdas que o fluxo DC sem perdas não '
+                      'vê; o PTDF dessa soma deve ser lido com cuidado.')
+    else:
+        linhas.append('(2) businj não encontrado: conferência do fluxo das somas não feita')
+    return ok, linhas
+
+
+def lado_rede(R, Pcol, cc, g1, Pb, ref, Ps, Dz, nsup, ninf, tol, pmin):
+    """Para as usinas de uma fonte (colunas cc do cmgbus), numa hora x cenário:
+    Pp [usinas x somas] PTDF da barra da usina (0 fora da ilha principal) e okp (tem PTDF);
+    pres  [horas x usinas] soma de circuitos no limite segurando a usina, SEM o CMO ter separado (roxo);
+    frac  [horas x usinas] parte do gargalo de rede (CMO) que vem das somas, de 0 a 1 (vinho).
+    Com cmgsuc: parte das somas na queda do CMO = - soma_k custo_k x (PTDF_k da barra - PTDF_k médio do SIN);
+    frac = essa parte / (CMO do SIN - CMO da barra); roxo = essa parte > tolerância sem o CMO ter separado.
+    Sem cmgsuc: a usina está atrás da soma no limite superior se PTDF - PTDF do SIN >= pmin (no inferior,
+    <= -pmin); frac = 1 nessas horas."""
+    S = Pcol.shape[1]
+    Pp = Pcol[np.clip(cc, 0, None)].copy()
+    okp = (cc >= 0) & (np.isfinite(Pp[:, 0]) if S else False)
+    Pp[~okp] = 0
+    if R['precos']:
+        SD = -(Dz @ Pp.T) + (Dz * Ps).sum(axis=1)[:, None]
+        SD[:, ~okp] = 0
+        queda = ref[:, None] - Pb
+        frac = np.where(g1, np.clip(SD / np.where(queda > 0, queda, 1.0), 0, 1), 0.0)
+        pres = ~g1 & (SD > tol)
+    else:
+        atras = np.zeros_like(g1)
+        for j in np.nonzero(nsup.any(axis=0) | ninf.any(axis=0))[0]:
+            dP = Pp[None, :, j] - Ps[:, j:j + 1]
+            atras |= (nsup[:, j:j + 1] & (dP >= pmin)) | (ninf[:, j:j + 1] & (dP <= -pmin))
+        atras[:, ~okp] = False
+        frac = (g1 & atras).astype(float)
+        pres = ~g1 & atras
+    return Pp, okp, pres, frac
+
+
+def atribuir_somas(R, Pp, okp, Ps, Dz, nsup, ninf, W1, W2, u_idx, pmin, vr, vs, vr_uf, vs_uf):
+    """Reparte, entre as somas, o vinho (W1 = MWh da parte das somas no gargalo de rede) e o roxo (W2), na
+    proporção da contribuição de cada soma (custo x PTDF; sem cmgsuc, em partes iguais entre as somas que
+    seguram a usina). Acumula por soma (vr, vs) e por soma x estado (vr_uf, vs_uf)."""
+    hh, pp_ = np.nonzero((W1 + W2) > 0)
+    if not hh.size:
+        return
+    S = Pp.shape[1]
+    if R['precos']:
+        ativos = [j for j in range(S) if np.abs(Dz[:, j]).max() > 0]
+    else:
+        ativos = [j for j in range(S) if nsup[:, j].any() or ninf[:, j].any()]
+    if not ativos:
+        return
+    C = np.zeros((hh.size, len(ativos)))
+    for q, j in enumerate(ativos):
+        dP = Pp[pp_, j] - Ps[hh, j]
+        if R['precos']:
+            C[:, q] = np.clip(-Dz[hh, j] * dP, 0, None)
+        else:
+            C[:, q] = ((nsup[hh, j] & (dP >= pmin)) | (ninf[hh, j] & (dP <= -pmin))).astype(float)
+    C[~okp[pp_]] = 0
+    tc = C.sum(axis=1)
+    k = tc > 0
+    if not k.any():
+        return
+    sh = C[k] / tc[k, None]
+    w1, w2, uu = W1[hh[k], pp_[k]], W2[hh[k], pp_[k]], u_idx[pp_[k]]
+    m_ = uu >= 0
+    for q, j in enumerate(ativos):
+        a1, a2 = w1 * sh[:, q], w2 * sh[:, q]
+        vr[j] += a1.sum()
+        vs[j] += a2.sum()
+        np.add.at(vr_uf[j], uu[m_], a1[m_])
+        np.add.at(vs_uf[j], uu[m_], a2[m_])
+
+
+# ----------------------------------------------------------------------------
 def main():
     p = argparse.ArgumentParser(description='Vertimento: gargalo de rede (CMO) x soma de circuitos x excesso.')
     p.add_argument('caso')
@@ -182,6 +409,11 @@ def main():
     p.add_argument('--limite-excesso', type=float, default=20.0,
                    help='3ª etapa: CMO do SIN ($/MWh) até o qual o que sobra é EXCESSO NO SISTEMA; acima, '
                         'RESTRIÇÃO OPERATIVA (padrão 20)')
+    p.add_argument('--lado', choices=['rede', 'estado'], default='rede',
+                   help='como decidir se a usina está atrás de uma soma de circuitos: pela REDE (PTDF do deck x '
+                        'custo marginal da soma, padrão desde a v16_4) ou pelo ESTADO das pontas (até a v16_3)')
+    p.add_argument('--ptdf-minimo', type=float, default=0.5,
+                   help='só sem cmgsuc: PTDF mínimo (barra - média do SIN) para a usina contar como atrás da soma')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     p.add_argument('--so-graficos', action='store_true', help='só refaz os gráficos a partir dos CSVs')
@@ -248,6 +480,27 @@ def main():
     SC = preparar_somas(a, ufs, subs)
     print(f'Ano {a.ano}: {len(estagios)} meses, {n_cen} cenários; referência do SIN = CMO ponderado pela demanda; '
           f'tolerância {tol:g} $/MWh')
+    R = None
+    val = []
+    if SC and a.lado == 'rede':
+        print('Lado das somas pela REDE: PTDF do deck (fluxo DC) x custo marginal das somas (cmgsuc)...')
+        R = preparar_rede(a, SC, cmg, M)
+        if R is not None:
+            ok_v, val = validar_rede(a, SC, R, cmg, dem, dcols, fator_d, ca_cols, estagios, saida)
+            for ln in val:
+                print('  ' + ln)
+            if not ok_v:
+                R = None
+    lado = 'rede' if R is not None else 'estado'
+    if SC:
+        print('  Lado das somas: ' + ('pela REDE (PTDF)' if lado == 'rede' else 'pelo ESTADO das pontas (regra da v16_3)'))
+    with open(os.path.join(saida, 'classificacao_parametros.txt'), 'a', encoding='utf-8') as f:
+        f.write(f'lado {lado}\nprecos_somas {int(bool(R and R["precos"]))}\nptdf_minimo {a.ptdf_minimo:g}\n')
+    with open(os.path.join(saida, 'validacao_ptdf.txt'), 'w', encoding='utf-8') as f:
+        f.write('CONFERÊNCIA DO LADO DAS SOMAS PELA REDE (PTDF)\n')
+        f.write(f'Lado usado: {"REDE (PTDF x custo marginal da soma)" if lado == "rede" else "ESTADO (regra da v16_3)"}'
+                '\n\n')
+        f.write('\n'.join(val) + '\n' if val else 'Não feita (sem somas, sem scipy ou --lado estado).\n')
 
     # --- acumuladores --------------------------------------------------------------------------
     # classes: 0 total, 1 rede, 2 rede com soma no limite, 3 soma, 4 excesso
@@ -263,6 +516,9 @@ def main():
     n_horas = 0
     vs_soma = {f_: np.zeros(S) for f_ in fontes}                    # vertimento só pela soma, coincidente
     vr_soma = {f_: np.zeros(S) for f_ in fontes}                    # gargalo de rede coincidente com a soma
+    vs_uf = {f_: np.zeros((S, len(ufs))) for f_ in fontes}          # o mesmo por estado (lado pela rede)
+    vr_uf = {f_: np.zeros((S, len(ufs))) for f_ in fontes}
+    Ps_soma, Ps_n, Pcol = np.zeros(S), 0, None
     t0 = time.time()
     for e in estagios:
         m = mes_ano(cmg, e)[0]
@@ -285,6 +541,12 @@ def main():
                 PRESO_U = ((nsup.astype(float) @ SC['OU'] + ninf.astype(float) @ SC['DU']) > 0)   # horas x UF
             else:
                 PRESO_U = np.zeros((nh, len(ufs)), bool)
+            if R is not None:
+                Pcol = R['pcol'](m)                                      # PTDF de cada coluna do cmgbus
+                Ps = ptdf_sin(Pcol[ca_cols], D)                           # horas x somas
+                Dz = precos_somas(SC, R, e, c, nh)                        # $/MWh, horas x somas
+                Ps_soma += Ps.sum(axis=0)
+                Ps_n += nh
             n_horas += nh
             for f_, h in fontes.items():
                 pl = PL[f_]
@@ -292,13 +554,20 @@ def main():
                 if not V.any():
                     continue
                 cc = pl['col']
-                g1 = (P[:, np.clip(cc, 0, None)] < ref[:, None] - tol) & (cc >= 0)[None, :]
-                pres = np.zeros_like(g1)
-                ok = pl['u'] >= 0
-                pres[:, ok] = PRESO_U[:, pl['u'][ok]]
+                Pb = P[:, np.clip(cc, 0, None)]
+                g1 = (Pb < ref[:, None] - tol) & (cc >= 0)[None, :]
                 baixo = (ref <= lim_exc)[:, None]                                                # CMO do SIN baixo
+                if R is not None:
+                    Pp, okp, pres, fr_soma = lado_rede(R, Pcol, cc, g1, Pb, ref, Ps, Dz, nsup, ninf, tol,
+                                                      a.ptdf_minimo)
+                    parte_soma = V * fr_soma
+                else:
+                    pres = np.zeros_like(g1)
+                    ok = pl['u'] >= 0
+                    pres[:, ok] = PRESO_U[:, pl['u'][ok]]
+                    parte_soma = V * (g1 & pres)
                 resto = ~g1 & ~pres
-                X = np.stack([V, V * g1, V * (g1 & pres), V * (~g1 & pres), V * resto, V * (resto & baixo),
+                X = np.stack([V, V * g1, parte_soma, V * (~g1 & pres), V * resto, V * (resto & baixo),
                               V * (resto & ~baixo)])                                               # NC x nh x np
                 usi[f_] += X.sum(axis=1).T
                 XG = X @ pl['IG']                                                                 # NC x nh x nG
@@ -306,7 +575,10 @@ def main():
                 men[f_][:, :, m - 1] += XG.sum(axis=1).T
                 hor[f_] += np.einsum('dh,khg->gkd', Hd, XG)
                 ref_exc[f_] += Hd @ (ref * XG[4, :, 0])
-                if SC:
+                if R is not None:
+                    atribuir_somas(R, Pp, okp, Ps, Dz, nsup, ninf, parte_soma, V * pres, pl['u'], a.ptdf_minimo,
+                                   vr_soma[f_], vs_soma[f_], vr_uf[f_], vs_uf[f_])
+                elif SC:
                     # por soma: vertimento (por estado) do lado preso de cada soma nas horas no limite
                     R_u = (V * ~g1) @ _ind_uf(pl, len(ufs))                                       # nh x UF
                     G_u = (V * g1) @ _ind_uf(pl, len(ufs))
@@ -320,7 +592,8 @@ def main():
     # --- CSVs -------------------------------------------------------------------------------------
     k_ = 1 / n_cen / 1000                                            # MWh -> GWh por ano (média dos cenários)
     tipo_g = ['SIN'] + ['subsistema'] * len(subs) + ['estado'] * len(ufs)
-    cab_cls = ['total_GWh', 'gargalo_rede_GWh', 'gargalo_rede_com_soma_no_limite_GWh', 'gargalo_soma_circuitos_GWh',
+    col2 = 'gargalo_rede_parte_soma' if lado == 'rede' else 'gargalo_rede_com_soma_no_limite'
+    cab_cls = ['total_GWh', 'gargalo_rede_GWh', f'{col2}_GWh', 'gargalo_soma_circuitos_GWh',
                'excesso_GWh', 'excesso_sistema_GWh', 'restricao_operativa_GWh']
     with open(os.path.join(saida, 'classificacao_resumo.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
@@ -345,7 +618,7 @@ def main():
     with open(os.path.join(saida, 'classificacao_perfil_horario.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['tipo', 'grupo', 'fonte', 'hora', 'total_MW_medio', 'gargalo_rede_MW_medio',
-                    'gargalo_rede_com_soma_no_limite_MW_medio', 'gargalo_soma_circuitos_MW_medio', 'excesso_MW_medio',
+                    f'{col2}_MW_medio', 'gargalo_soma_circuitos_MW_medio', 'excesso_MW_medio',
                     'excesso_sistema_MW_medio', 'restricao_operativa_MW_medio', 'cmo_sin_ponderado_quando_excesso'])
         for f_ in fontes:
             for g, nome in enumerate(grupos):
@@ -368,23 +641,62 @@ def main():
                 w.writerow([pl['nomes'][i], f_, pl['uf'][i], pl['sub'][i], pl['tec'][i]] + [round(v, 4) for v in x])
     with open(os.path.join(saida, 'somas_responsaveis.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
-        w.writerow(['soma_codigo', 'soma', 'pct_horas_limite_superior', 'pct_horas_limite_inferior',
-                    'estados_lado_preso_no_superior', 'estados_lado_preso_no_inferior',
-                    'vertimento_so_pela_soma_GWh', 'gargalo_de_rede_coincidente_GWh'])
+        if lado == 'rede':
+            w.writerow(['soma_codigo', 'soma', 'pct_horas_limite_superior', 'pct_horas_limite_inferior',
+                        'estados_lado_preso_no_superior', 'estados_lado_preso_no_inferior',
+                        'soma_sem_queda_de_preco_GWh', 'gargalo_rede_parte_soma_GWh'])
+        else:
+            w.writerow(['soma_codigo', 'soma', 'pct_horas_limite_superior', 'pct_horas_limite_inferior',
+                        'estados_lado_preso_no_superior', 'estados_lado_preso_no_inferior',
+                        'vertimento_so_pela_soma_GWh', 'gargalo_de_rede_coincidente_GWh'])
+        ptdf_uf = {}
+        if lado == 'rede' and Pcol is not None and Ps_n:
+            # PTDF típico das usinas de cada estado (mediana; barra - média do SIN no ano), todas as fontes
+            ps = Ps_soma / Ps_n
+            dp = collections.defaultdict(list)
+            for f_ in fontes:
+                pl = PL[f_]
+                cc = pl['col']
+                Pp = Pcol[np.clip(cc, 0, None)]
+                for i in range(len(cc)):
+                    if cc[i] >= 0 and np.isfinite(Pp[i, 0]) and pl['uf'][i] in iu:
+                        dp[pl['uf'][i]].append(Pp[i] - ps)
+            ptdf_uf = {u: np.median(np.array(v), axis=0) for u, v in dp.items()}
         if SC:
             for j, s in enumerate(SC['somas']):
                 ld = SC['lados'].get(s['codigo'], {})
+                if lado == 'rede':
+                    lo = ' '.join(u for u in ufs if u in ptdf_uf and ptdf_uf[u][j] >= a.ptdf_minimo)
+                    ldd = ' '.join(u for u in ufs if u in ptdf_uf and ptdf_uf[u][j] <= -a.ptdf_minimo)
+                else:
+                    lo, ldd = ' '.join(ld.get('uf_origem', [])), ' '.join(ld.get('uf_destino', []))
                 w.writerow([s['codigo'], s['nome'], round(100 * lim_h[j, 0] / n_horas, 2),
-                            round(100 * lim_h[j, 1] / n_horas, 2), ' '.join(ld.get('uf_origem', [])),
-                            ' '.join(ld.get('uf_destino', [])),
+                            round(100 * lim_h[j, 1] / n_horas, 2), lo, ldd,
                             round(sum(vs_soma[f_][j] for f_ in fontes) * k_, 3),
                             round(sum(vr_soma[f_][j] for f_ in fontes) * k_, 3)])
+    if lado == 'rede' and SC:
+        with open(os.path.join(saida, 'somas_responsaveis_por_estado.csv'), 'w', encoding='utf-8-sig',
+                  newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['soma_codigo', 'soma', 'uf', 'ptdf_usinas_menos_sin_mediana', 'gargalo_rede_parte_soma_GWh',
+                        'soma_sem_queda_de_preco_GWh'])
+            for j, s in enumerate(SC['somas']):
+                for i, u in enumerate(ufs):
+                    g_r = sum(vr_uf[f_][j, i] for f_ in fontes) * k_
+                    g_s = sum(vs_uf[f_][j, i] for f_ in fontes) * k_
+                    pt = ptdf_uf[u][j] if u in ptdf_uf else float('nan')
+                    if g_r > 1e-4 or g_s > 1e-4 or (pt == pt and abs(pt) >= 0.1):
+                        w.writerow([s['codigo'], s['nome'], u, round(pt, 3) if pt == pt else '', round(g_r, 3),
+                                    round(g_s, 3)])
     print('CSVs: classificacao_resumo, classificacao_mensal, classificacao_perfil_horario, classificacao_usinas, '
-          'somas_responsaveis')
+          'somas_responsaveis' + (', somas_responsaveis_por_estado' if lado == 'rede' and SC else ''))
     for f_ in fontes:
         x = tot[f_][0] * k_
         if x[0] > 0:
-            print(f'  SIN, {FONTES[f_]}: {br(x[0])} GWh = gargalo de rede {br(100 * x[1] / x[0], 1)}% + gargalo por '
+            print(f'  SIN, {FONTES[f_]}: {br(x[0])} GWh = gargalo de rede {br(100 * x[1] / x[0], 1)}% (das quais '
+                  f'{br(100 * x[2] / x[0], 1)}% ' +
+                  ('pela parte das somas de circuitos' if lado == 'rede' else 'com soma no limite e o estado do lado '
+                   'preso') + ') + gargalo por '
                   f'soma de circuitos {br(100 * x[3] / x[0], 1)}% + excesso no sistema {br(100 * x[5] / x[0], 1)}% + '
                   f'restrição operativa {br(100 * x[6] / x[0], 1)}%')
     graficos(saida, a.ano)
@@ -624,25 +936,41 @@ def figura_grupo(t, g, res, hor, men, pasta, ano):
 
 
 def figura_somas(somas, saida, ano):
-    rs = [r for r in somas if _n(r['vertimento_so_pela_soma_GWh']) > 0.01 or _n(r['gargalo_de_rede_coincidente_GWh'])
-          > 0.01 or _n(r['pct_horas_limite_superior']) + _n(r['pct_horas_limite_inferior']) > 0]
+    rede = 'soma_sem_queda_de_preco_GWh' in somas[0]              # lado pela rede (v16_4) ou pelo estado
+    c2, c1 = (('soma_sem_queda_de_preco_GWh', 'gargalo_rede_parte_soma_GWh') if rede else
+              ('vertimento_so_pela_soma_GWh', 'gargalo_de_rede_coincidente_GWh'))
+    rs = [r for r in somas if _n(r[c2]) > 0.01 or _n(r[c1]) > 0.01 or
+          _n(r['pct_horas_limite_superior']) + _n(r['pct_horas_limite_inferior']) > 0]
     if not rs:
         return
-    rs.sort(key=lambda r: _n(r['vertimento_so_pela_soma_GWh']) + 1e-3 * _n(r['gargalo_de_rede_coincidente_GWh']))
+    rs.sort(key=lambda r: _n(r[c2]) + 1e-3 * _n(r[c1]))
     y = np.arange(len(rs))
     nomes = [r['soma'] for r in rs]
     fig, axs = plt.subplots(1, 2, figsize=(16, 0.42 * len(rs) + 2.6), gridspec_kw=dict(width_ratios=[1.5, 1]))
     ax = axs[0]
-    v2 = np.array([_n(r['vertimento_so_pela_soma_GWh']) for r in rs])
-    v1 = np.array([_n(r['gargalo_de_rede_coincidente_GWh']) for r in rs])
-    ax.barh(y + 0.2, v2, height=0.38, color=CLASSES[1][2], label='só pela soma de circuitos (o CMO não separou)')
-    ax.barh(y - 0.2, v1, height=0.38, color=CLASSES[0][2], label='gargalo de rede (CMO) na mesma hora')
+    v2 = np.array([_n(r[c2]) for r in rs])
+    v1 = np.array([_n(r[c1]) for r in rs])
+    if rede:
+        ax.barh(y + 0.2, v2, height=0.38, color=CLASSES[1][2],
+                label='soma segurando a usina, sem queda do CMO da barra (roxo)')
+        ax.barh(y - 0.2, v1, height=0.38, color='#9b2a7e',
+                label='parte da soma no gargalo de rede (custo da soma x PTDF; vinho)')
+    else:
+        ax.barh(y + 0.2, v2, height=0.38, color=CLASSES[1][2], label='só pela soma de circuitos (o CMO não separou)')
+        ax.barh(y - 0.2, v1, height=0.38, color=CLASSES[0][2], label='gargalo de rede (CMO) na mesma hora')
     for i in range(len(rs)):
         ax.text(v2[i], i + 0.2, f' {br(v2[i], 1)}', va='center', fontsize=7.5, color=TEXTO2)
         ax.text(v1[i], i - 0.2, f' {br(v1[i], 1)}', va='center', fontsize=7.5, color=TEXTO2)
     ax.set_yticks(y, [f'{n}  ({r["estados_lado_preso_no_superior"] or "-"})' for n, r in zip(nomes, rs)], fontsize=8)
-    ax.set_xlabel('GWh no ano (média dos cenários), estados do lado preso nas horas em que a soma está no limite')
-    ax.set_title('Vertimento dos estados do lado preso com a soma no limite (coincidência)', loc='left', fontsize=10)
+    if rede:
+        ax.set_xlabel('GWh no ano (média dos cenários); entre parênteses, os estados cujas usinas ficam atrás da soma '
+                      'pela rede (PTDF)')
+        ax.set_title('Vertimento atribuído a cada soma (pela rede: custo marginal da soma x PTDF da barra da usina)',
+                     loc='left', fontsize=10)
+    else:
+        ax.set_xlabel('GWh no ano (média dos cenários), estados do lado preso nas horas em que a soma está no limite')
+        ax.set_title('Vertimento dos estados do lado preso com a soma no limite (coincidência)', loc='left',
+                     fontsize=10)
     ax.legend(loc='lower right', fontsize=8, frameon=False)
     ax = axs[1]
     s1 = np.array([_n(r['pct_horas_limite_superior']) for r in rs])

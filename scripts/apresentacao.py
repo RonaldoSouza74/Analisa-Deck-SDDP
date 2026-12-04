@@ -586,17 +586,27 @@ def main():
     # C2. classificação em duas etapas (CMO ponderado pela demanda + somas de circuitos)
     cls = ler_csv(os.path.join(res, 'classificacao_vertimento', 'classificacao_resumo.csv')) or []
     if cls:
+        rede_ = 'gargalo_rede_parte_soma_GWh' in cls[0]           # v16_4: lado das somas pela rede (PTDF)
         D.secao('Gargalo de rede, soma de circuitos, excesso ou restrição operativa',
                 'Classificação do vertimento em três etapas')
         D.texto('Como cada MW vertido é classificado em três etapas', [
             '• 1ª etapa (rede elétrica): o CMO da barra da usina é comparado com o CMO do SIN PONDERADO PELA DEMANDA '
             '(soma do CMO × carga de cada barra ÷ carga total: o preço onde está o consumo). Mais de 1 $/MWh abaixo → '
             'GARGALO DE REDE.',
+            ] + ([
+            '• SOMAS DE CIRCUITOS do deck (EXPN, NNSE→SE, NE→SE...) pela REDE: o PTDF diz quanto de 1 MW injetado na '
+            'barra da usina passa por cada soma (fluxo DC com as reatâncias do deck). Parte da queda do CMO que vem das '
+            'somas = custo marginal de cada soma (cmgsuc) × (PTDF da barra − PTDF médio do SIN).',
+            '• No gargalo de rede, a energia é dividida na proporção da queda do CMO: parte das SOMAS DE CIRCUITOS e '
+            'parte das LINHAS INDIVIDUAIS e perdas. Se o CMO não mostra gargalo, mas a parte das somas passa de 1 $/MWh '
+            '→ SOMA NO LIMITE SEM QUEDA DO CMO (2ª etapa).',
+            ] if rede_ else [
             '• Se o CMO não mostra gargalo, a 2ª etapa olha as SOMAS DE CIRCUITOS do deck (EXPN, NNSE→SE, NE→SE...): se '
             'naquela hora alguma soma está no limite (custo marginal da restrição, cmgsuc, diferente de zero) e o estado '
             'da usina está do lado preso dela → GARGALO POR SOMA DE CIRCUITOS.',
             '• Lado preso: com a soma no limite superior, os estados do lado de origem; no inferior, os do lado de '
             'destino (pelas pontas dos circuitos da soma). É uma aproximação por estado.',
+            ]) + [
             '• 3ª etapa, para o que sobra: CMO do SIN no momento até 20 $/MWh (perto do custo de corte das renováveis) → '
             'EXCESSO NO SISTEMA (sobra energia de verdade). Acima disso → RESTRIÇÃO OPERATIVA: não sobra energia, mas a '
             'usina verte obrigada por uma regra que não aparece no CMO (defluência mínima, hidrograma, limite de geração).',
@@ -615,14 +625,26 @@ def main():
         D.imagem('SIN: classificação por hora do dia e mês a mês', 'classificacao_vertimento/classificacao_SIN.png')
         D.imagem('Classificação por subsistema', 'classificacao_vertimento/classificacao_subsistemas.png')
         D.imagem('Classificação por estado', 'classificacao_vertimento/classificacao_estados.png')
-        D.imagem('Mapa: tipo de curtailment em cada estado', 'mapas/mapa_tipo_curtailment.png',
-                 notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os tipos da classificação, com o '
-                       'gargalo separado em só de rede (CMO), rede e soma de circuitos coincidentes e só por soma.')
-        D.imagem('Mapa: gargalo só de rede, só por soma de circuitos e os dois juntos', 'mapas/mapa_gargalos.png',
-                 notas='Só o vertimento por gargalo. Tamanho da pizza = GWh de gargalo no estado. Só de rede: CMO da '
-                       'barra mais de 1 $/MWh abaixo do SIN sem soma de circuitos no limite com o estado do lado preso; '
-                       'rede e soma: as duas coisas na mesma hora; só por soma: soma no limite com o estado do lado '
-                       'preso, mas o CMO da barra não separou do SIN.')
+        if rede_:
+            D.imagem('Mapa: tipo de curtailment em cada estado', 'mapas/mapa_tipo_curtailment.png',
+                     notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os tipos da classificação, com o '
+                           'gargalo de rede dividido entre linhas individuais (e perdas) e somas de circuitos, e a soma '
+                           'no limite sem queda do CMO.')
+            D.imagem('Mapa: gargalo pelas linhas, pelas somas de circuitos e soma sem queda do CMO',
+                     'mapas/mapa_gargalos.png',
+                     notas='Só o vertimento por gargalo. Tamanho da pizza = GWh de gargalo no estado. A queda do CMO da '
+                           'barra (mais de 1 $/MWh abaixo do SIN) foi dividida: parte das somas = custo marginal da soma '
+                           '× PTDF da barra; o resto = linhas individuais e perdas. Soma sem queda do CMO: a soma no '
+                           'limite segura a usina pela rede, mas o CMO da barra não separou do SIN.')
+        else:
+            D.imagem('Mapa: tipo de curtailment em cada estado', 'mapas/mapa_tipo_curtailment.png',
+                     notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os tipos da classificação, com o '
+                           'gargalo separado em só de rede (CMO), rede e soma de circuitos coincidentes e só por soma.')
+            D.imagem('Mapa: gargalo só de rede, só por soma de circuitos e os dois juntos', 'mapas/mapa_gargalos.png',
+                     notas='Só o vertimento por gargalo. Tamanho da pizza = GWh de gargalo no estado. Só de rede: CMO da '
+                           'barra mais de 1 $/MWh abaixo do SIN sem soma de circuitos no limite com o estado do lado '
+                           'preso; rede e soma: as duas coisas na mesma hora; só por soma: soma no limite com o estado '
+                           'do lado preso, mas o CMO da barra não separou do SIN.')
         D.imagem('Mapa: vertimento de cada tipo por estado', 'mapas/mapa_tipo_curtailment_paineis.png', partes=1)
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
         nota_sub = ('Uma pizza por subsistema do sistem.dat (subsistema da barra de conexão da usina). Cor de fundo = '
@@ -630,11 +652,13 @@ def main():
                     'ficam na posição das suas barras.')
         D.imagem('Mapa: tipo de curtailment em cada subsistema', 'mapas/mapa_tipo_curtailment_subsistemas.png',
                  notas=nota_sub)
-        D.imagem('Mapa: gargalo só de rede, só por soma e os dois juntos, por subsistema',
+        D.imagem('Mapa: gargalo pelas linhas, pelas somas e soma sem queda do CMO, por subsistema' if rede_ else
+                 'Mapa: gargalo só de rede, só por soma e os dois juntos, por subsistema',
                  'mapas/mapa_gargalos_subsistemas.png', notas=nota_sub)
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas por subsistema',
                  'mapas/mapa_tipo_curtailment_hidro_subsistemas.png', notas=nota_sub)
-        D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
+        D.imagem('Vertimento atribuído a cada soma de circuitos (pela rede)' if rede_ else
+                 'Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
 
     # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
     dh = ler_csv(os.path.join(res, 'diagnostico_hidro', 'diagnostico_hidro_resumo.csv')) or []
