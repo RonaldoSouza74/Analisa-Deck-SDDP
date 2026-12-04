@@ -285,13 +285,19 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
                                excesso e sem vertimento; térmica, hidro e outros por situação
      balanco_resumo.png        vertimento x geração hidro e térmica do estado nas mesmas horas
      balanco_situacao_uf.csv   médias (MW) e energia (GWh) de cada parcela por estado e situação
+     balanco_<UF>_total_por_hora.png  curtailment SOMADO NO ANO em cada hora do dia (GWh): ex. na barra
+                               das 10 h, todo o vertimento das 10 h de todos os dias do ano (média
+                               dos cenários), separado em gargalo e excesso
+     curtailment_total_por_hora_uf.csv  os mesmos números (GWh no ano por estado e hora)
    Saídas em resultados_uf\balanco_subsistema: o mesmo por subsistema (todas as barras do
-   subsistema): balanco_<ID>.png, balanco_resumo.png e balanco_situacao_subsistema.csv. No
+   subsistema): balanco_<ID>.png, balanco_<ID>_total_por_hora.png, balanco_resumo.png,
+   balanco_situacao_subsistema.csv e curtailment_total_por_hora_subsistema.csv. No
    hachurado do topo: vermelho = gargalo entre subsistemas, laranja = gargalo dentro do
    subsistema, cinza = excesso. Precisa do <var>_subsistema_horario.csv da etapa 1 (refaça a
    etapa 1 se ele não existir).
    Saídas em resultados_uf\balanco_sin: o mesmo para o SIN completo (todas as barras somadas):
-   balanco_SIN.png, balanco_resumo.png e balanco_situacao_sin.csv. O vertimento por gargalo e por
+   balanco_SIN.png, balanco_SIN_total_por_hora.png, balanco_resumo.png, balanco_situacao_sin.csv e
+   curtailment_total_por_hora_sin.csv. O vertimento por gargalo e por
    excesso do SIN é a soma dos estados (etapa 6). Precisa do <var>_sin_horario.csv da etapa 1.
 
 11. rodar_baterias.bat  -> baterias.py
@@ -586,9 +592,10 @@ SIN COMPLETO
    SITUAÇÃO DA HORA NO SIN: nos estados, a hora conta "com vertimento" com mais de 1 MW. No SIN
    inteiro quase toda hora tem 1 MW vertido em algum lugar; por isso, no balanço (etapa 10) e na
    relação (etapa 8) do SIN o limite é 100 MW (opção --limiar-sin).
-   BALANÇO (etapa 10): a partir da v16_1 não há mais números acima das barras (ficavam ilegíveis);
-   o MW médio vertido por causa está no título de cada gráfico do meio e no CSV do balanço. A legenda de
-   cores aparece também embaixo dos três gráficos do meio.
+   NÚMEROS NO HACHURADO (etapa 10): acima de cada barra aparecem os MW vertidos de cada causa
+   (gargalo + excesso; no subsistema: entre + dentro + excesso). Quando o número dividido passaria do
+   topo do gráfico ou encostaria no título, aparece só o total. A legenda de cores aparece também
+   embaixo dos três gráficos do meio.
 
 APRESENTAÇÃO: rodar_apresentacao.bat  -> apresentacao.py
    Rode depois do rodar_tudo.bat. Monta o PowerPoint

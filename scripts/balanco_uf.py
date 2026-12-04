@@ -239,6 +239,81 @@ def main():
     print('Fim. Arquivos em', ', '.join(G['saida'] for G in ativos))
 
 
+def ajustar_rotulos(fig, rotulos):
+    """Troca \"gargalo + excesso\" pelo total quando o número passa do topo do gráfico ou encosta no título."""
+    if not rotulos:
+        return
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    for ax, t, total in rotulos:
+        bb = t.get_window_extent(rend)
+        limite = ax.get_window_extent(rend).y1
+        for tit in (ax.title, getattr(ax, '_left_title', None), getattr(ax, '_right_title', None)):
+            if tit is not None and tit.get_text():
+                tb = tit.get_window_extent(rend)
+                if tb.x0 - 2 <= bb.x1 and bb.x0 <= tb.x1 + 2:
+                    limite = min(limite, tb.y0 - 2)
+        if bb.y1 > limite:
+            t.set_text(total)
+
+
+def total_por_hora(G, uf, S, hd, causas, cor, rot_c, n_cen, ano, saida, linhas):
+    """Curtailment somado no ano inteiro em cada hora do dia (GWh, média dos cenários): gráfico e linhas do CSV."""
+    horas = np.arange(1, 25)
+    H = {c: np.array([S[c][hd == h].sum() for h in range(24)]) / n_cen / 1000 for c in causas}
+    tot = sum(H.values())
+    for h in range(24):
+        linha = {G['chave']: uf, 'hora': h + 1}
+        for c in causas:
+            linha[f'{c}_GWh_ano'] = round(float(H[c][h]), 3)
+        linha['total_GWh_ano'] = round(float(tot[h]), 3)
+        linhas.append(linha)
+    if tot.sum() <= 0:
+        return
+    fig, ax = plt.subplots(figsize=(14, 6.4))
+    base = np.zeros(24)
+    for c in causas:
+        ax.bar(horas, H[c], bottom=base, width=0.8, color=cor[c], edgecolor=FUNDO, linewidth=0.6, hatch='//',
+               label=f'{rot_c[c]}: {br_num(H[c].sum())} GWh no ano')
+        base += H[c]
+    rot = []
+    casas = 1 if tot.max() < 100 else 0
+    fmt = lambda v: f'{v:,.{casas}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+    for h in range(24):
+        if tot[h] <= 0:
+            continue
+        partes = [H[c][h] for c in causas]
+        cheio = ' + '.join(fmt(v) for v in partes) if len([v for v in partes if fmt(v).strip('0,') != '']) > 1 \
+            else fmt(tot[h])
+        t = ax.text(horas[h], tot[h], ' ' + cheio, ha='center', va='bottom', rotation=90, fontsize=7.5, color=TEXTO2)
+        rot.append((ax, t, ' ' + fmt(tot[h])))
+    ax.set_ylim(0, tot.max() * 1.25)
+    ax.set_xticks(horas, [str(h) for h in horas])
+    ax.set_xlim(0.4, 24.6)
+    ax.set_xlabel('Hora do dia')
+    ax.set_ylabel('GWh no ano')
+    ax.grid(axis='y', color=GRADE, linewidth=0.6)
+    ax.set_axisbelow(True)
+    ax.legend(loc='upper left', fontsize=8.5, frameon=False, ncol=len(causas), bbox_to_anchor=(0, -0.11))
+    ax.set_title(f'Total vertido no ano em cada hora do dia: {br_num(tot.sum())} GWh (soma de todos os dias do ano '
+                 f'na mesma hora; média dos {n_cen} cenários)', loc='left', fontsize=10)
+    fig.suptitle(f'{G["titulo"](uf)} — curtailment somado no ano por hora do dia, {ano}', x=0.01, ha='left',
+                 fontsize=13, fontweight='bold')
+    fig.text(0.99, 0.905, 'números acima das barras = GWh no ano: ' +
+             ' + '.join(rot_c[c].replace('vertimento ', '') for c in causas) + ' (só o total quando não cabe)',
+             ha='right', va='bottom', fontsize=8, color=TEXTO2)
+    fig.text(0.01, 0.01, 'Vertimento renovável sem a geração distribuída (MMGD/OMGD). Média das horas em MW, '
+             'somada nos dias do ano = MWh; dividido por 1.000 = GWh.', fontsize=7.5, color=TEXTO2)
+    fig.subplots_adjust(left=0.06, right=0.99, top=0.84, bottom=0.2)
+    ajustar_rotulos(fig, rot)
+    fig.savefig(os.path.join(saida, f'balanco_{uf}_total_por_hora.png'), dpi=115)
+    plt.close(fig)
+
+
+def br_num(x, c=0):
+    return f'{x:,.{c}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
 def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
     """Gráficos e CSV do balanço para cada estado ou subsistema (G = configuração do grupo)."""
     itens, agg, artigo = G['itens'], G['agg'], G['artigo']
@@ -255,6 +330,7 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
         return serie_ano(dic, estagios, n_cen, cols.index(u))[0] if u in cols else None
 
     resumo = []
+    tot_hora = []
     for uf in itens:
         bats = ('batd', 'batc') if G.get('com_bat') else ()
         chaves = ('ren', 'hid', 'ter', 'carga', 'inj') + bats + tuple(causas)
@@ -286,6 +362,19 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
             continue
 
         horas = np.arange(1, 25)
+        rotulos = []
+
+        def rotular(ax, xs, topo_barra, partes_lista, fs):
+            fmt = lambda v: f'{v:,.0f}'.replace(',', '.')
+            for h in range(len(xs)):
+                partes = [v[h] for v in partes_lista]
+                tot = sum(partes)
+                if tot < 1:
+                    continue
+                cheio = ' + '.join(fmt(v) for v in partes) if len([v for v in partes if v >= 0.5]) > 1 else fmt(tot)
+                t = ax.text(xs[h], topo_barra[h], ' ' + cheio, ha='center', va='bottom', rotation=90, fontsize=fs,
+                            color=TEXTO2)
+                rotulos.append((ax, t, ' ' + fmt(tot)))
         fig = plt.figure(figsize=(16, 14.5))
         gs = fig.add_gridspec(3, 3, height_ratios=[1.15, 1, 1], hspace=0.62, wspace=0.18)
         ax = fig.add_subplot(gs[0, :])
@@ -295,6 +384,7 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
             # horas sem nenhum caso ficam em branco (NaN), em vez de aparecer como zero
             media = lambda v: np.array([v[m & (hd == h)].mean() if (m & (hd == h)).any() else np.nan for h in range(24)])
             topo_ger = None
+            vals = []
             for k in ('hid', 'ter') + bats[:1] + ('ren',) + tuple(causas):
                 if k == causas[0]:
                     topo_ger = base.copy()                          # topo da geração (sem o vertimento)
@@ -302,9 +392,13 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
                 ax.bar(horas, np.nan_to_num(y), bottom=base, width=larg, color=cor[k], edgecolor=FUNDO, linewidth=0.6,
                        label=rot_c[k] if legenda else None, hatch='//' if k in causas else None)
                 base += np.nan_to_num(y)
+                if k in causas:
+                    vals.append(np.nan_to_num(y))
+            # MW médio vertido acima de cada barra (gargalo + excesso); se não couber, só o total
+            rotular(ax, horas, base, vals, 6 if larg < 0.8 else 6.5)
             topo = np.nanmax(np.concatenate([base, np.nan_to_num(media(S['carga']))]))
             if topo > 0:
-                ax.set_ylim(top=topo * 1.06)
+                ax.set_ylim(top=topo * 1.2)                 # espaço para os números acima das barras
             carga = media(S['carga'])
             if bats:                       # a carga das baterias é consumo: fica acima da carga do grupo
                 cb = np.nan_to_num(media(S['batc']))
@@ -332,6 +426,9 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
                      f'consumido no {G["rot"]}; contorno roxo = exportado; hachurado no topo = vertido', loc='left',
                      fontsize=10)
         ax.set_ylabel('MW')
+        fig.text(0.99, 0.972, 'números acima das barras = MW vertidos: ' +
+                 ' + '.join(rot_c[c].replace('vertimento ', '') for c in causas) + ' (só o total quando não cabe)',
+                 ha='right', va='center', fontsize=8, color=TEXTO2)
         from matplotlib.patches import Patch
         hs_, ls_ = ax.get_legend_handles_labels()
         hs_ += [Patch(facecolor='none', edgecolor=COR['inj'], linewidth=1.8, label='exportado (geração − carga)'),
@@ -390,9 +487,17 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
                  'quando é pouco, o hachurado quase não aparece (ver o MW médio no título de cada painel).',
                  fontsize=7.5, color=TEXTO2)
         fig.subplots_adjust(left=0.05, right=0.99, top=0.93, bottom=0.1)
+        ajustar_rotulos(fig, rotulos)
         fig.savefig(os.path.join(saida, f'balanco_{uf}.png'), dpi=115)
         plt.close(fig)
+        total_por_hora(G, uf, S, hd, causas, cor, rot_c, n_cen, ano, saida, tot_hora)
 
+    if tot_hora:
+        with open(os.path.join(saida, G['csv'].replace('balanco_situacao', 'curtailment_total_por_hora')), 'w',
+                  encoding='utf-8-sig', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=list(tot_hora[0].keys()))
+            w.writeheader()
+            w.writerows(tot_hora)
     with open(os.path.join(saida, G['csv']), 'w', encoding='utf-8-sig', newline='') as f:
         if resumo:
             w = csv.DictWriter(f, fieldnames=list(resumo[0].keys()))

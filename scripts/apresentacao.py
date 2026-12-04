@@ -531,6 +531,8 @@ def main():
         D.imagem(f'SIN completo: as baterias absorveram {br(fnum(bat_sin["carga_nas_horas_com_vertimento_GWh"]))} GWh '
                  f'nas horas com vertimento ({br(fnum(bat_sin["pct_absorvido_pelas_baterias"]), 1)}% do excedente)',
                  'baterias/bateria_SIN.png', lateral=LER_BAT)
+    D.imagem('SIN completo: curtailment somado no ano em cada hora do dia', 'balanco_sin/balanco_SIN_total_por_hora.png',
+             notas='Cada barra soma o vertimento daquela hora em todos os dias do ano (GWh, média dos cenários).')
     D.imagem('SIN completo: vertimento, CMO e linhas no limite por hora do dia', 'gargalo_linhas/por_estado/estado_SIN.png')
     D.imagem('SIN completo: vertimento, CMO e linhas por situação da hora', 'relacao_gargalo/relacao_SIN.png')
     D.imagem('SIN completo: geração e vertimento renovável mês a mês por tecnologia',
