@@ -1,0 +1,20 @@
+CONFERENCIA: AS SOMAS DE CIRCUITOS CORTAM A REDE EM DOIS LADOS?
+Deck PDE 2036 - ano 2026 CORRIGIDO (Dat.zip de 02/12/2026), rede de 1/1/2026. Feita em 04/12/2026.
+
+Pergunta: para trocar a regra "estado do lado preso" da etapa 14 por "barra da usina do lado preso
+pela rede", os circuitos de cada soma precisam separar a rede em dois lados. Para cada soma, o
+corte_somas.py tira da rede os circuitos dela e ve se alguma ponta de origem continua ligada a
+alguma ponta de destino por outro caminho (linhas, trafos, capacitores serie, elos CC e conversores).
+
+Resultado: so RSUL CA e RSE cortam a rede (Sul x resto do SIN). As outras 14 tem caminho paralelo.
+  corte_somas_resumo.csv            cada soma: corta ou nao, barras e usinas de cada lado (quando corta)
+  corte_somas_usinas_por_estado.csv usinas (renovaveis sem GD + hidreletricas) de cada estado: lado pela
+                                    rede x lado pela regra atual (estado), nas somas que cortam
+  corte_somas_caminhos.txt          para as que nao cortam: um caminho paralelo (circuitos) da origem
+                                    ao destino sem passar pela soma
+Achado a conferir com quem mantem o deck: a linha IGAPO3-BA500/CSEDA2-MG500 01 (e CSEDA2-MG500/
+JANAU3-MG500 01), BA -> MG, esta em operacao em 2026 e nao esta em nenhuma soma; a IGAPO3-BA500/
+JANAU3-MG500 02 esta em NNSE->SE, RECNE, EXPNE e NE->SE. Mesmo incluindo-a, essas 4 somas continuam
+sem cortar a rede (ha caminhos pela Norte-Sul e por 230/138 kV em GO/DF).
+
+Uso: python corte_somas.py <pasta do deck> <pasta das tabelas> <pasta dos scripts> <saida> --ano 2026
