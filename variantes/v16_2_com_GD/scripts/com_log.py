@@ -40,6 +40,12 @@ def main():
     pasta = os.path.dirname(os.path.abspath(log))
     if pasta:
         os.makedirs(pasta, exist_ok=True)
+    try:
+        f_teste = open(log, 'a', encoding='utf-8')
+        f_teste.close()
+    except OSError as e:
+        print(f'AVISO: não consegui gravar no log {log} ({e}); sigo mostrando só na tela.')
+        log = os.devnull
     with open(log, 'a', encoding='utf-8') as f:
         tela_out, tela_err = sys.stdout, sys.stderr
         sys.stdout = Duplicador(tela_out, f)

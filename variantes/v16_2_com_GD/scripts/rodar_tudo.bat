@@ -25,6 +25,10 @@ rem Deixe este arquivo na mesma pasta dos scripts .py e das tabelas .csv e de do
 cd /d "%~dp0"
 echo.
 echo ===== VERSAO v16_2 COM GD: a geracao distribuida (MMGD/OMGD) entra no vertimento =====
+if not exist "%~dp0com_log.py" goto sem_programas
+if not exist "%~dp0agrega_saidas_uf.py" goto sem_programas
+python --version > nul 2>&1
+if errorlevel 1 goto sem_python
 echo.
 echo Cole o caminho da pasta do caso SDDP (com os .hdr/.bin das saidas e os hrload??.dat)
 echo e tecle Enter:
@@ -246,6 +250,25 @@ echo.
 pause
 exit /b 0
 
+:sem_programas
+echo.
+echo ERRO: este rodar_tudo.bat nao esta na pasta dos programas (.py) do pacote:
+echo   %~dp0
+echo Rode o rodar_tudo.bat que esta dentro da pasta agregacao_uf do pacote descompactado, sem
+echo copia-lo para outro lugar (ele precisa ficar junto dos arquivos .py e das tabelas .csv).
+echo.
+pause
+exit /b 1
+
+:sem_python
+echo.
+echo ERRO: o comando python nao funcionou neste computador. Abra o Prompt de Comando, digite
+echo   python --version
+echo e envie a mensagem que aparecer.
+echo.
+pause
+exit /b 1
+
 :sem_pasta
 echo.
 echo ERRO: nao achei a pasta do caso:
@@ -269,7 +292,10 @@ pause
 exit /b 1
 
 :erro
->> "%LOG%" echo ERRO - o processo parou nesta etapa.
+set COD=%errorlevel%
+>> "%LOG%" echo ERRO - o processo parou nesta etapa (codigo %COD%).
+if "%COD%"=="9009" >> "%LOG%" echo   O Windows nao achou o comando python (Python fora do PATH).
+if "%COD%"=="2" >> "%LOG%" echo   O Python nao achou o programa da etapa: rode o rodar_tudo.bat de DENTRO da pasta do pacote, junto dos .py.
 echo.
 echo Algo deu errado. As mensagens acima estao gravadas em:
 echo   %LOG%
