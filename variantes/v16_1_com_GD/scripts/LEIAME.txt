@@ -1,0 +1,670 @@
+PACOTE AGREGACAO_UF - análise por estado das saídas do SDDP
+===========================================================
+
+VERSÃO v16_1 COM GD (v16_1, com os mapas, + geração distribuída em todas as contas)
+   Esta versão é a v16_1 (tabelas do deck PDE 2036 ano 2026 corrigido, mapas da etapa 18 e balanço com
+   o total do ano por hora) com UMA diferença:
+   a geração distribuída (MMGD = GD solar, OMGD = outras GD) ENTRA no vertimento renovável e em
+   todas as contas que usam o vertimento: agregação por estado (etapa 1), gráficos por estado e
+   por tecnologia, gargalo x excesso (etapas 6 a 9), balanço, baterias, somas de circuitos,
+   classificação em três etapas (etapa 14), mapas (etapa 18) e apresentações. A geração da GD já contava antes.
+   Os títulos e textos dos gráficos dizem "com GD" / "com a geração distribuída".
+   A chave é INCLUIR_GD no arquivo _base.py (True = com GD; False = volta a ser a v16_1 sem GD).
+   Os resultados desta versão NÃO devem ser misturados com os da v16_1 sem GD: rode numa pasta de
+   programas separada e, se quiser guardar os dois, renomeie a pasta resultados_uf da rodada
+   anterior antes (ex.: resultados_uf_sem_GD) e depois volte o nome dela quando for usá-la.
+
+O QUE PRECISA
+-------------
+- Python 3 (python.org, marcando "Add python.exe to PATH" na instalação, ou Anaconda).
+- Pacotes numpy e matplotlib (e python-pptx para a apresentação). No Prompt de Comando, uma vez só:
+      python -m pip install numpy matplotlib python-pptx
+- A pasta do caso SDDP com:
+      * as saídas em .hdr + .bin: gergnd, vergnd, businj (ou bus_inj) e, se houver, bus_losses;
+      * os arquivos de entrada do deck: hrload??.dat, dcirc.dat, mcirc.dat, circstatus_b004m.dat,
+        dtrans.dat, mtrans.dat, transtatus_b004m.dat, ddcline.dat, mdcline.dat, dcnvlcc.dat,
+        mcnvlcc.dat, dclinestatus_b004m.dat, csumcirc.dat, sumcircub_b004m.dat,
+        sumcirclb_b004m.dat, sumcircelements.dat, hrbmap04.dat;
+      * para a etapa 12 (somas de circuitos): sumcir e cmgsuc .hdr/.bin (e, se houver, lscsup e
+        lscinf .hdr/.bin).
+- Qualquer número de cenários (10, 100...): todas as etapas leem o número de cenários do .hdr.
+  Com 100 cenários os .bin ficam ~10 vezes maiores e as etapas demoram mais.
+
+Os .bat e .py devem ficar todos nesta mesma pasta, junto com as tabelas
+barras_uf.csv, usinas_renovaveis_uf.csv e limites_uf.csv e o mapa_uf.json.
+As tabelas que vêm no pacote (a partir da v16) são do deck PDE 2036 - ano 2026 CORRIGIDO
+(Dat.zip de 02/12/2026). Para outro deck, gere as tabelas dele com o rodar_tabelas_uf.bat
+(e o limites_uf.csv com o rodar_limites.bat) antes de rodar o rodar_tudo.bat.
+
+
+JEITO MAIS SIMPLES: RODAR TUDO DE UMA VEZ
+-----------------------------------------
+Dê dois cliques em  rodar_tudo.bat  e responda:
+  1. Pasta do caso SDDP (ex.: C:\Estudo Curtailment SDDP\estudo_perdas_2025)
+  2. Estágios para os gráficos por estado: deixe em branco (só Enter) para usar os 12 meses
+     do ano da pergunta 3 (recomendado). Se digitar: rodada que começa em dez do ano anterior
+     = 2 13; rodada que começa em jan do próprio ano = 1 12.
+  3. Ano (Enter = 2030)
+  4. Começar a partir de qual etapa (Enter = 1, roda tudo). Se uma rodada parou no meio (falta
+     de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
+     comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
+
+Ele roda as 18 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
+(cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
+Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
+
+
+CASO NA REDE OU MUITO GRANDE: copiar_caso_local.bat
+   Lido pela rede (ex.: \\C4N01\...), cada etapa fica várias vezes mais lenta. Este .bat copia
+   para o disco local só o que os programas usam, para uma análise do zero: o deck e os .hdr
+   (sem .bin) e só os .bin lidos pelos programas: gergnd, vergnd, businj, cmgbus, acline_flow,
+   transformer_flow, interc, envetu, gerhid, gerter, demxba, cmgsuc, cmglnk, sumcir, lscsup,
+   lscinf, dclink, gerbat, batstg, batstgi. A pasta resultados_uf da origem não é copiada.
+   Com 100 cenários são cerca de 210 GB, em vez da pasta inteira. Depois rode o rodar_tudo.bat
+   completo (desde a etapa 1) com a pasta local.
+
+ETAPAS SEPARADAS (se quiser rodar só uma)
+-----------------------------------------
+1. rodar_agregacao.bat  -> agrega_saidas_uf.py
+   Lê os .hdr/.bin do SDDP e soma por estado. O vertimento (vergnd) é somado COM a geração
+   distribuída (usinas MMGD/OMGD); a geração (gergnd) também inclui a GD. Gera em <caso>\resultados_uf:
+     <var>_uf_horario.csv     mês x cenário x hora, uma coluna por estado (formato do SDDP)
+     <var>_subsistema_horario.csv  o mesmo, uma coluna por subsistema (usado no balanço por
+                              subsistema da etapa 10)
+     <var>_uf_mensal.csv      mês x estado (x tecnologia), por cenário e média
+     <var>_agente_mensal.csv  cada usina/barra x mês, média dos cenários
+     checagem.txt             perfil da solar no 1º dia (tem que ser zero à noite)
+
+2. rodar_limites.bat  -> limites_uf.py
+   Soma a capacidade dos circuitos que cruzam a divisa de cada estado (linhas CA,
+   transformadores e elos CC em operação no ano). Gera limites_uf.csv,
+   limites_pares_uf.csv, circuitos_fronteira_uf.csv e restricoes_intercambio.csv.
+   Atenção: é a soma das capacidades de cada circuito, não a capacidade real de
+   transferência (o fluxo não se divide igualmente e há critérios de segurança).
+
+3. rodar_graficos.bat  -> graficos_uf.py
+   Gráficos em resultados_uf\graficos:
+     estado_<UF>.png                geração, vertimento e injeção por hora do dia (box plot),
+                                    com os limites de exportação/importação na injeção
+     boxplot_<var>_estados.png      os 27 estados num painel
+     mapa_calor_<var>_estados.png   média por mês x hora
+     injecao_x_vertimento.png       vertimento x injeção, hora a hora
+     ranking_estados.png            vertimento por estado (GWh e %)
+     ranking_subsistemas.png, vertimento_tecnologia_subsistemas.png,
+     mapa_calor_vergnd_subsistemas.png, injecao_x_vertimento_subsistemas.png
+                                    os mesmos gráficos (ranking, tecnologia, mapa de calor do
+                                    vertimento, injeção x vertimento) por SUBSISTEMA; usam os
+                                    <var>_subsistema_horario.csv da etapa 1 e o sistem.dat
+     vertimento_tecnologia.png e vertimento_uf_usina_x_barra.png
+                                    (precisam do vergnd_agente_mensal.csv na pasta); o de
+                                    tecnologia inclui a geração distribuída (GD solar e outras GD)
+
+4. rodar_analise_semana.bat  -> analise_semana_carga.py
+   Fim de semana = os 2 dias de menor carga do SIN (hrload) em cada semana do mês.
+   Gráficos em resultados_uf\analise_semana:
+     horario\horario_<UF>.png       perfil horário médio de cada mês, dia útil x fim de
+                                    semana (vertimento em box plot, carga no eixo da direita)
+     diario\<var>\diario_<var>_<UF>.png  cada dia do ano, mês a mês (box plot dos cenários),
+                                    carga diária no eixo da direita
+     resumo_util_fds.png, correlacoes.png, carga_liquida_x_vertimento.png
+     dias.csv, semanas.csv, diario_valores.csv, resumo_util_fds.csv, correlacoes.csv
+
+5. rodar_margem.bat  -> margem_barras.py
+   Para cada barra: capacidade = soma dos limites dos circuitos MONITORADOS ligados a ela
+   (+ conversores CA->CC). SEM margem = a injeção do SDDP (businj) passa da capacidade em
+   pelo menos 1 hora de 1 cenário do ano. Barras sem circuito monitorado ou com circuito
+   monitorado de limite 99999 = "sem limite no deck" (contam como COM margem).
+   Saídas em resultados_uf\margem_barras:
+     barras_margem.csv            cada barra: capacidade, injeção máx./média, horas acima, grupo
+     margem_limites_uf.csv        por estado: nº de barras e capacidade de cada grupo
+     businj_<grupo>_uf_horario.csv  injeção agregada por estado de cada grupo (formato SDDP)
+     margem_<UF>.png              barras sem margem (injeção x capacidade agregadas) e
+                                  barras com margem, por hora do dia
+     margem_resumo.png            resumo por estado
+   Lê o businj.bin inteiro duas vezes: leva alguns minutos.
+
+6. rodar_gargalo.bat  -> gargalo_cmo.py
+   Separa o vertimento em GARGALO DE TRANSMISSÃO x EXCESSO NO SISTEMA (baixa demanda):
+   em cada hora e cenário, se o custo marginal (cmgbus) da barra da usina está mais de
+   1 $/MWh abaixo do CMO do SIN, a usina está atrás de um limite de rede (gargalo); senão, o
+   vertimento é por sobra de energia no sistema.
+   CMO DO SIN (desde a v16) = média do CMO das barras CA PONDERADA PELA CARGA de cada barra
+   (demxba): o preço onde está o consumo. O CMO de cada estado é a mesma conta com as barras do
+   estado. Até a v15 era a MEDIANA das barras; para usar a mediana: --referencia mediana.
+   Sem o demxba na pasta do caso, usa a mediana (avisa na tela). A referência usada fica gravada
+   em gargalo_cmo\referencia_cmo.txt e os gráficos das etapas 7, 8 e 9 e as apresentações
+   escrevem o nome certo.
+   Nesta versão a geração distribuída (usinas MMGD = GD solar e OMGD = outras GD) ENTRA nessa
+   conta, como as outras renováveis, e portanto em todos os gráficos e tabelas de gargalo x
+   excesso (etapas 6 a 9). No deck ela tem custo de corte 11 $/MWh, contra 10 das usinas
+   centralizadas, por isso o SDDP a corta depois das centralizadas.
+   Precisa na pasta do caso: cmgbus, vergnd (e, se houver, envetu = vertimento turbinável
+   das hidrelétricas, cmgsuc = restrições de intercâmbio, cmglnk = elos CC) em .hdr/.bin,
+   e chidro??.dat / hydrounit??.dat do deck.
+   Saídas em resultados_uf\gargalo_cmo:
+     gargalo_mensal_<UF>.png, gargalo_mensal_BR.png
+                                        vertimento por causa (gargalo x excesso), mês a mês,
+                                        renovável e hidrelétrico (o perfil por hora do dia fica
+                                        no estado_<UF>.png da etapa 7)
+     perfil_horario_uf.csv              por estado e hora do dia (1 a 24): vertimento por causa
+                                        (MW médio), CMO do estado, CMO do SIN e o CMO das barras
+                                        das usinas que verteram (ponderado pelo MW vertido) e o
+                                        CMO dos 3 estados vizinhos de maior capacidade de divisa
+                                        (precisa do limites_pares_uf.csv da etapa 2)
+     gargalo_resumo.png                 vertimento por causa e estado
+     restricoes_ativas.png / .csv       % das horas com cada restrição de intercâmbio/elo CC
+                                        no limite, por mês
+     vertimento_causa_uf_mensal.csv, vertimento_causa_uf_tecnologia.csv,
+     vertimento_causa_usina.csv         os números por estado, tecnologia e usina
+   Opção: --tolerancia X (diferença mínima de custo marginal, em $/MWh; padrão 1).
+
+7. rodar_gargalo_linhas.bat  -> gargalo_cmo.py + gargalo_linhas.py + relacao_gargalo.py
+   (no rodar_tudo: etapas 6, 7 e 8)
+   Roda a etapa 6 (custo marginal) e depois aponta QUAIS LINHAS E TRANSFORMADORES ficam
+   no limite, pelos fluxos do SDDP (acline_flow e transformer_flow) e pelos limites da
+   rede do deck no ano:
+     - circuito monitorado com fluxo >= 99% do limite = NO LIMITE; o lado "preso" é a
+       barra de custo marginal mais baixo; soma o vertimento por gargalo do estado do lado
+       preso nas horas em que o circuito estava no limite (coincidência, não divisão
+       exclusiva, pois vários circuitos podem estar no limite na mesma hora);
+     - circuito NÃO monitorado acima de 100% = SOBRECARGA que o SDDP não limita (gargalo
+       que a simulação não representa).
+   Saídas em resultados_uf\gargalo_linhas:
+     circuitos_no_limite.csv                    cada circuito: % das horas no limite (ano e
+                                                por mês), separando preços, sobrecarga,
+                                                carregamento máximo, lado preso, vertimento
+     gargalos_por_uf.csv                        por estado: circuitos no limite e % das horas
+                                                com vertimento por gargalo em que havia circuito
+                                                do estado no limite
+     circuitos_vertimento.png                   circuitos com mais vertimento coincidente
+     circuitos_horas_no_limite.png              circuitos mais tempo no limite
+     circuitos_sobrecarga_nao_monitorados.png   circuitos não monitorados em sobrecarga
+                                                (Brasil: os --top 30 primeiros de cada lista)
+     circuitos_por_estado\<UF>_circuitos_*.png      os mesmos 3 gráficos com TODOS os
+     circuitos_por_subsistema\<ID>_circuitos_*.png  circuitos que têm uma ponta no estado
+                                                (ou no subsistema), sem corte
+   Todos esses gráficos têm 20 circuitos por figura: quando há mais, saem as partes
+   _2.png, _3.png... (o título diz "parte 1 de N"). À direita, o mapa de calor do % das
+   horas de cada mês está na MESMA ORDEM das barras da esquerda (nas versões anteriores
+   ele saía na ordem invertida: refaça a etapa 7). O circuitos_no_limite.csv traz também o
+   subsistema de cada ponta e do lado preso (sub_de, sub_para, sub_lado_preso).
+     por_estado\estado_<UF>.png             GRÁFICO PRINCIPAL DE CADA ESTADO. Todos os painéis
+                                                com a hora do dia (1 = 00h-01h) no eixo x, alinhados,
+                                                e médias de todos os dias e cenários do ano:
+                                                1) vertimento renovável por hora (MW): vermelho =
+                                                   gargalo, cinza = excesso no sistema;
+                                                2) o mesmo para o vertimento turbinável das hidrelétricas;
+                                                3) CMO do estado (azul), do SIN (preto tracejado) e dos
+                                                   3 estados vizinhos de maior capacidade de divisa
+                                                   ($/MWh), todas as horas;
+                                                4) CMO nas barras das renováveis no momento em que
+                                                   verteram (azul, ponderado pelo MW vertido) x CMO do SIN
+                                                   e dos 3 vizinhos nesses mesmos momentos. Azul abaixo do
+                                                   SIN = gargalo (faixa rosa);
+                                                5) o mesmo para as hidrelétricas;
+                                                6) carregamento (% do limite físico do deck) das 4
+                                                   linhas/trafos monitorados que mais limitam o estado:
+                                                   mediana (cheia) e 95% (pontilhado), 100% tracejado;
+                                                7) circuitos não monitorados acima de 100%, se houver.
+     injecao_x_vertimento_causa.png             vertimento por gargalo e por excesso x injeção
+                                                líquida, hora a hora, nos 6 estados com mais
+                                                vertimento
+   Precisa do perfil_horario_uf.csv da etapa 6 (gargalo_cmo) e, para a dispersão, do
+   businj_uf_horario.csv da etapa 1 (resultados_uf).
+   Arquivos de versões anteriores (gargalo_cmo\gargalo_<UF>.png e a pasta
+   gargalo_linhas\horario_por_estado) não são mais gerados e podem ser apagados.
+   Opções: --carregamento 99 (% do limite), --tolerancia 1 ($/MWh), --top 30.
+   Lê o cmgbus, o acline_flow e o transformer_flow (vários GB): leva alguns minutos.
+
+   relacao_gargalo.py (etapa 8) gera em resultados_uf\relacao_gargalo, por estado, um gráfico
+   com a hora do dia no eixo x e 3 colunas (horas com vertimento por gargalo | só por excesso |
+   sem vertimento): vertimento; injeção líquida do estado; CMO do estado, do SIN e dos 3
+   estados vizinhos de maior capacidade de divisa; e, para as 4 linhas/trafos que mais limitam
+   o estado, o fluxo real (mediana e faixa 5-95%) com o limite físico do deck (Rating/Rn
+   tracejado, emergência pontilhado). A 1ª linha do gráfico mostra o número de ocorrências
+   (dias x cenários) de cada hora em cada situação e o % do total daquela hora.
+   ocorrencias_estados.png: todos os estados, % das ocorrências de cada hora do dia com
+   vertimento por gargalo, só por excesso e sem vertimento.
+   Tabela: relacao_por_hora.csv (n_horas = número de ocorrências).
+   Opção: --circuitos N (quantas linhas/trafos por estado; padrão 4).
+
+9. rodar_gargalo_subsistema.bat  -> gargalo_subsistema.py
+   (desde a v16, o CMO do SIN e o de cada subsistema são ponderados pela carga das barras, como
+   na etapa 6; --referencia mediana volta à mediana)
+   Mesma ideia da etapa 6, mas por SUBSISTEMA (os 14 do sistem.dat: SE, SU, NE, NO, IT, AR, MA,
+   BM, TP, PA, TA, IV, IM, XI). CMO do subsistema = mediana do CMO de todas as barras CA do
+   subsistema; CMO do SIN = mediana de todas as barras do país. Cada usina pertence ao
+   subsistema da sua barra, e o vertimento (renovável com GD e turbinável das hidrelétricas)
+   fica em 3 tipos:
+     - GARGALO ENTRE SUBSISTEMAS: CMO do subsistema mais de 1 $/MWh abaixo do SIN (o
+       subsistema inteiro está preso: a energia não sai pelas ligações com os outros);
+     - GARGALO DENTRO DO SUBSISTEMA: subsistema no preço do SIN, mas a barra da usina mais de
+       1 $/MWh abaixo do subsistema (gargalo na rede interna);
+     - EXCESSO NO SISTEMA: nenhum dos dois.
+   A comparação subsistema x SIN é "entre subsistemas" x (dentro + excesso).
+   Intercâmbio: na rodada com rede elétrica o SDDP não usa os limites do interc.dat (eles são
+   do modelo sem rede); o intercâmbio é o fluxo nos circuitos que cruzam a fronteira entre
+   subsistemas, que a saída interc.bin traz circuito a circuito. O script soma esses fluxos por
+   par de subsistemas e compara com os limites físicos dos circuitos (Rating/Rn; elos CC pelos
+   conversores). A capacidade do interc.dat aparece só como referência.
+   Precisa na pasta do caso: cmgbus, vergnd e, se houver, envetu e interc (.hdr/.bin);
+   sistem.dat, interc.dat, dcirc/mcirc, dtrans/mtrans, ddcline, dcnvlcc/mcnvlcc, dseriescap.
+   Saídas em resultados_uf\gargalo_subsistema:
+     resumo_subsistemas.png                vertimento no ano por subsistema e tipo
+     mensal_subsistemas.png                o mesmo mês a mês, um painel por subsistema
+     por_subsistema\subsistema_<ID>.png    hora do dia (1 a 24) no eixo x: vertimento renovável e
+                                           hidrelétrico por tipo; CMO do subsistema, do SIN e dos
+                                           3 subsistemas ligados a ele; CMO no
+                                           momento em que verteu; intercâmbio com os vizinhos; e o
+                                           carregamento (% do limite) do circuito monitorado MAIS
+                                           CARREGADO de cada ligação, hora a hora (mediana e 95%),
+                                           com o nome do circuito que mais vezes fica no limite
+     ocorrencias_subsistemas.png / .csv    em que situação cada hora do dia ocorreu em cada
+                                           subsistema (gargalo entre, só dentro, só excesso, sem
+                                           vertimento), como o ocorrencias_estados.png
+     intercambios_subsistemas.png          por ligação: % das horas com CMO separado e com
+                                           circuito monitorado de fronteira no limite, e o
+                                           vertimento por gargalo coincidente
+     vertimento_causa_subsistema_mensal.csv  GWh por subsistema, fonte, mês e tipo
+     intercambios_subsistemas.csv          cada ligação: circuitos, limites, fluxo médio, % das
+                                           horas com pelo menos 1 circuito monitorado no limite e com
+                                           CMO separado (CMO dos dois subsistemas diferente em mais
+                                           de 1 $/MWh), por mês; o circuito que mais vezes fica no
+                                           limite e o carregamento do mais carregado (mediana e 95%)
+   Atenção: a soma dos limites dos circuitos de uma ligação NÃO é a capacidade de transferência
+   (o fluxo não se divide por igual; um circuito chega ao limite muito antes da soma).
+     perfil_horario_subsistema.csv         por subsistema e hora do dia: vertimento por tipo, CMOs,
+                                           vizinhos e intercâmbio
+     vertimento_gargalo_entre_subsistemas_horario.csv, vertimento_gargalo_dentro_subsistema_horario.csv,
+     vertimento_excesso_subsistema_horario.csv, cmo_subsistema_horario.csv   (formato do SDDP)
+   Opções: --tolerancia 1 ($/MWh), --carregamento 99 (% do limite).
+   Lê o cmgbus e o vergnd inteiros de novo: leva alguns minutos.
+
+10. rodar_balanco.bat  -> balanco_uf.py
+   Balanço de cada estado, de cada subsistema e do SIN completo, hora a hora: renovável gerada +
+   hidrelétrica + termelétrica + descarga das baterias - carga - carga das baterias = injeção
+   líquida ("outros" = déficit e diferenças), junto com o vertimento por gargalo e por excesso.
+   Mostra o que estava gerando no estado quando houve corte. As baterias entram se a pasta do caso
+   tiver gerbat (.hdr/.bin) e, de preferência, batstg e batstgi; a barra de cada bateria vem do
+   cbattery??.dat do deck.
+   Precisa na pasta do caso: gerhid, gerter e demxba (.hdr/.bin); chidro??, ctermi??,
+   hydrounit?? e thermunit??.dat do deck; e os resultados das etapas 1, 6 e 9 em resultados_uf.
+   Saídas em resultados_uf\balanco_uf:
+     balanco_<UF>.png          média por hora do dia: geração por fonte empilhada (abaixo da linha
+                               preta da carga = consumido no estado; contorno roxo = exportado;
+                               hachurado no topo = vertido); o mesmo separado em horas com gargalo, só com
+                               excesso e sem vertimento; térmica, hidro e outros por situação
+     balanco_resumo.png        vertimento x geração hidro e térmica do estado nas mesmas horas
+     balanco_situacao_uf.csv   médias (MW) e energia (GWh) de cada parcela por estado e situação
+     balanco_<UF>_total_por_hora.png  curtailment SOMADO NO ANO em cada hora do dia (GWh): ex. na barra
+                               das 10 h, todo o vertimento das 10 h de todos os dias do ano (média
+                               dos cenários), separado em gargalo e excesso
+     curtailment_total_por_hora_uf.csv  os mesmos números (GWh no ano por estado e hora)
+   Saídas em resultados_uf\balanco_subsistema: o mesmo por subsistema (todas as barras do
+   subsistema): balanco_<ID>.png, balanco_<ID>_total_por_hora.png, balanco_resumo.png,
+   balanco_situacao_subsistema.csv e curtailment_total_por_hora_subsistema.csv. No
+   hachurado do topo: vermelho = gargalo entre subsistemas, laranja = gargalo dentro do
+   subsistema, cinza = excesso. Precisa do <var>_subsistema_horario.csv da etapa 1 (refaça a
+   etapa 1 se ele não existir).
+   Saídas em resultados_uf\balanco_sin: o mesmo para o SIN completo (todas as barras somadas):
+   balanco_SIN.png, balanco_SIN_total_por_hora.png, balanco_resumo.png, balanco_situacao_sin.csv e
+   curtailment_total_por_hora_sin.csv. O vertimento por gargalo e por
+   excesso do SIN é a soma dos estados (etapa 6). Precisa do <var>_sin_horario.csv da etapa 1.
+
+11. rodar_baterias.bat  -> baterias.py
+   Carga e descarga das baterias do deck por estado, por subsistema e no SIN completo, e quanto do
+   vertimento elas absorvem. Só dados da rodada (nada estimado):
+     gerbat (.hdr/.bin)            geração da bateria em cada hora (obrigatório)
+     batstg e batstgi (.hdr/.bin)  energia armazenada no fim e no início da hora (recomendado)
+     cbattery??.dat, mbattery??.dat do deck: barra, MW (Pmax), MWh (Emax) e rendimentos de cada
+                                   bateria, valendo na data de cada mês
+   Se o gerbat tem valores negativos, positivo = descarga e negativo = carga. Se só tem valores
+   positivos (só a descarga), a carga sai do balanço da bateria:
+     carga = (batstg - batstgi + descarga / rend. descarga) / rend. carga
+   O método usado aparece na janela e em baterias_metodo.txt.
+   Horas com vertimento = horas em que renováveis do mesmo estado (subsistema, SIN) verteram mais
+   de 1 MW. A carga das baterias nessas horas é energia que era sobra (sem a carga, também teria
+   de ser vertida):
+     absorvido pelas baterias = carga das baterias nas horas com vertimento
+     % absorvido = absorvido / (vertimento que sobrou + absorvido)
+   O vertimento que sobrou é o do SDDP (já com as baterias operando). Para o número exato "com x
+   sem baterias", rode o SDDP de novo sem as baterias e compare os vertimentos.
+   Precisa também dos resultados da etapa 1 (vergnd_uf/_subsistema/_sin_horario.csv) e, para
+   separar o vertimento por gargalo e por excesso, das etapas 6 e 9.
+   Saídas em resultados_uf\baterias:
+     baterias_cadastro.csv          cada bateria: barra, estado, subsistema, MW, MWh, carga e
+                                    descarga no ano, ciclos
+     baterias_resumo_estados.csv, _subsistemas.csv, _sin.csv
+                                    MW, MWh, carga, descarga, perdas, vertimento que sobrou, carga nas
+                                    horas com vertimento (total e por causa), % absorvido e a situação
+                                    das baterias nessas horas (cheias, na potência máxima, abaixo do
+                                    máximo, paradas, descarregando)
+     baterias_mensal_estados.csv, _subsistemas.csv, _sin.csv   o mesmo, mês a mês
+     bateria_carga_<uf|subsistema|sin>_horario.csv, bateria_descarga_..., bateria_armazenado_...
+                                    hora a hora, no formato dos CSV do SDDP
+     baterias_reducao_estados.png, baterias_reducao_subsistemas.png
+                                    vertimento que sobrou + o que as baterias absorveram (%),
+                                    carga e descarga, situação das baterias nas horas com vertimento
+     bateria_SIN.png, por_estado\bateria_<UF>.png, por_subsistema\bateria_<ID>.png
+                                    por hora do dia: descarga e carga, vertimento que sobrou,
+                                    energia armazenada (% da capacidade), situação nas horas com
+                                    vertimento e mês a mês
+
+12. rodar_somas_circuitos.bat  -> somas_circuitos.py
+   SOMAS DE CIRCUITOS = as restrições de intercâmbio que o próprio deck define (EXPN CA,
+   NNSE->SE, RECNE, EXPNE, RSUL CA, RSE, FNS+Bip GAranha, XI->SE, NE->SE...). Cada uma soma o
+   fluxo de um grupo de linhas e transformadores, cada um com coeficiente +1 ou -1 (para acertar
+   o sentido), e o SDDP limita essa soma:
+     csumcirc.dat          lista das somas e limites fixos
+     sumcircelements.dat   circuitos de cada soma e o coeficiente
+     sumcircub_b004m.dat / sumcirclb_b004m.dat   limites superior/inferior por data e patamar
+     hrbmap04.dat          patamar (bloco 1 a 4) de cada hora do ano
+   Saídas do SDDP usadas: sumcir (fluxo da soma), cmgsuc (custo marginal da restrição: diferente
+   de zero = no limite) e, se houver, lscsup/lscinf (limites que o SDDP usou, para conferir o deck).
+   Diferença para as etapas 2 e 9: lá os circuitos são somados pela DIVISA (estado ou subsistema)
+   e comparados com o limite físico de cada um; aqui são as somas escolhidas no planejamento,
+   com os limites de intercâmbio que o SDDP de fato impõe.
+   Para cada soma, hora e cenário do ano:
+     carregamento = fluxo ÷ limite do sentido do fluxo (superior se o fluxo é positivo);
+     NO LIMITE    = cmgsuc diferente de zero (sem cmgsuc: fluxo >= 99% do limite);
+     ACIMA        = fluxo mais de 1% além do limite com o cmgsuc zero (o SDDP não impôs a
+                    restrição naquela hora). Contado à parte: não entra como "no limite".
+   Lado de origem e de destino: pelo sentido de cada circuito (barra "de" -> "para", invertido
+   quando o coeficiente é -1), os estados que mais aparecem como origem formam o lado de origem.
+   No limite superior a energia presa fica no lado de origem; no inferior, no de destino.
+   Com a etapa 6 já rodada, soma o vertimento por gargalo (renovável com GD + hidro turbinável)
+   dos estados do lado preso nas horas com a soma no limite. É coincidência, não divisão
+   exclusiva (várias somas e circuitos podem estar no limite na mesma hora).
+   Sem o sumcir.bin na pasta, sai só a composição e os limites (sem fluxo).
+   Saídas em resultados_uf\somas_circuitos:
+     composicao_somas.csv        cada circuito de cada soma: coeficiente, barras, estados e
+                                 subsistemas das pontas, sentido (origem -> destino), limite
+                                 físico, se é monitorado e se está em operação no ano
+     limites_somas_<ano>.csv     limite superior e inferior de cada soma por mês e patamar, pelo
+                                 deck e pelo SDDP (lscsup/lscinf), e o usado; horas de cada patamar
+     resumo_somas.csv            por soma: lados, limites, fluxo (média, mínimo, 5%, 50%, 95%,
+                                 máximo), % das horas no limite superior/inferior (ano e por mês),
+                                 % das horas acima do limite e o vertimento coincidente
+     perfil_horario_somas.csv    por soma e hora do dia (1 a 24): fluxo (média e 5/25/50/75/95%),
+                                 limites, % no limite e vertimento do lado preso
+     permanencia_somas.csv       curva de permanência de cada soma de 0% a 100% do tempo (de 0,5 em
+                                 0,5%): fluxo em MW e carregamento em % do limite
+     por_soma\soma_<cód>_<nome>.png  fluxo por hora do dia (caixas) x limites; % das horas no
+                                 limite (mês x hora do dia); vertimento do lado preso por hora;
+                                 permanência do fluxo e do carregamento
+     resumo_somas.png            % das horas no limite e vertimento coincidente de cada soma
+     permanencia_somas.png       permanência do carregamento de todas as somas, lado a lado
+   Opção --circuitos (o .bat pergunta): lê também acline_flow e transformer_flow (vários GB) e
+   confere se coeficiente x fluxo de cada circuito soma o sumcir (conferencia_somas.csv) e o
+   carregamento de cada circuito com a soma no limite (membros_somas.csv). Demora bem mais.
+   Opção --carregamento 99 (% do limite, quando não há cmgsuc).
+
+13. rodar_estados_vizinhos.bat  -> estados_vizinhos.py
+   ESTADO x VIZINHOS, em duas partes. Rode antes as etapas 2 e 6 para o mesmo caso.
+   (a) DIFERENÇA DE CMO: CMO do estado (mediana das barras CA do estado, o mesmo da etapa 6)
+       menos o CMO de CADA estado vizinho (todos os que têm divisa, pelo limites_pares_uf.csv)
+       e menos o CMO do SIN (mediana de todas as barras), hora a hora e cenário a cenário.
+       Diferença < -1 $/MWh = o estado está MAIS BARATO que o vizinho: há um limite de rede
+       entre os dois em algum ponto do caminho (não necessariamente na divisa). Dentro de
+       ±1 $/MWh = mesmo preço. Também diz quanto do vertimento do estado (total e só o de
+       gargalo, da etapa 6) aconteceu com o estado mais barato que cada vizinho.
+       Só lê CSVs das etapas 2 e 6 (rápido).
+   (b) FLUXO REAL EM CADA DIVISA: soma, hora a hora, do fluxo dos circuitos que cruzam a divisa
+       (circuitos_fronteira_uf.csv da etapa 2): linhas (acline_flow), transformadores
+       (transformer_flow) e elos CC (dclink), com sinal (+ = do 1º estado para o 2º). É o fluxo
+       LÍQUIDO: circuitos da mesma divisa em sentidos opostos se compensam. Comparado com a
+       capacidade da divisa (soma dos Ratings, etapa 2). Também a exportação líquida de cada
+       estado (soma das suas divisas) x o limite teórico (limites_uf.csv) e, como conferência,
+       x a injeção líquida das barras do estado (businj da etapa 1; a diferença são perdas).
+       Circuito "no limite": |fluxo| >= 99% do Rating (circuitos não monitorados podem passar
+       de 100%, o SDDP não os limita). Lê acline_flow e transformer_flow (vários GB, demora);
+       sem o acline_flow.bin na pasta, ou com a opção --sem-fluxo, faz só a parte (a).
+   (c) COMPARAÇÃO COM AS SOMAS DE CIRCUITOS (restrições entre regiões do deck): não existe no deck
+       uma restrição "entre dois estados"; as somas (etapa 12) juntam circuitos de várias divisas
+       e às vezes circuitos internos. Para cada divisa, a etapa lista as somas que têm circuitos
+       nela (quantos da divisa, quantos no total, o sentido positivo da soma visto da divisa) e
+       compara o fluxo real da divisa com o fluxo e o limite da soma (sumcir, cmgsuc). Precisa da
+       etapa 12 já rodada (composicao_somas.csv e limites_somas_<ano>.csv), do hrbmap??.dat e do
+       sumcir (e cmgsuc) .hdr/.bin na pasta do caso; sem eles, essa parte fica de fora.
+   (d) CURVAS DE PERMANÊNCIA de 5% em 5% (do maior para o menor fluxo; 100% = menor valor do ano):
+       fluxo de cada divisa, da soma de circuitos principal (a que tem mais circuitos da divisa;
+       empate: a de menos circuitos no total) e exportação líquida de cada estado, com as linhas
+       do limite teórico entre os estados e do limite da soma (o maior valor do ano, pois o limite
+       da soma muda por mês e patamar; o carregamento da soma em % do limite hora a hora vai no CSV).
+   Saídas em resultados_uf\estados_vizinhos:
+     cmo_estado_vizinhos.csv     por estado x (SIN e cada vizinho): capacidade da divisa nos dois
+                                 sentidos, diferença de CMO (média, 5%, 50%, 95%), % das horas
+                                 mais barato / mesmo CMO / mais caro, vertimento do estado e % dele
+                                 (total e de gargalo) com o estado mais barato que aquele vizinho
+     cmo_estado_vizinhos_perfil_horario.csv   o mesmo por hora do dia (1 a 24)
+     cmo_estado_vizinhos_matriz.png  mapa estado x vizinho: % das horas mais barato
+     fluxo_divisas.csv           por divisa: capacidade nos dois sentidos, fluxo líquido (média,
+                                 5/50/95%, máximo e P95 em cada sentido e em % da capacidade),
+                                 somas de circuitos que passam pela divisa e o limite e % das horas
+                                 no limite da principal, % das
+                                 horas com algum circuito da divisa no limite e qual circuito mais
+                                 fica no limite, fluxo quando cada lado verte por gargalo, % das
+                                 horas com cada lado mais barato
+     fluxo_divisas_perfil_horario.csv   fluxo por divisa e hora do dia (média e 5/25/50/75/95%)
+     fluxo_divisas_resumo.png    capacidade x maior fluxo e P95 de cada divisa, nos dois sentidos
+     exportacao_liquida_uf.csv   exportação líquida de cada estado x limite teórico; conferência
+                                 com a injeção líquida das barras (businj)
+     divisas_x_somas.csv         divisa x soma de circuitos que passa por ela: circuitos da divisa
+                                 na soma, sentido, limites da soma (mín. e máx. do ano em cada
+                                 sentido), fluxo da soma e da divisa, % das horas com a soma no
+                                 limite e o fluxo da divisa (MW e % do limite teórico) nessas horas
+     permanencia_divisas.csv     permanência (5% a 100%) do fluxo de cada divisa, em MW e em % do
+                                 limite teórico, e do fluxo e do carregamento da soma principal
+     permanencia_exportacao_uf.csv  permanência da exportação líquida de cada estado x limite
+     permanencia\<UF>_permanencia.png  exportação líquida do estado e cada divisa (sentido estado ->
+                                 vizinho): curva de permanência do fluxo real, linhas tracejadas do
+                                 limite teórico, curva e limite (pontilhado) da soma principal
+     por_estado\<UF>_vizinhos.png  uma linha para o SIN e uma para cada vizinho (os 6 de maior
+                                 capacidade): à esquerda a diferença de CMO por hora do dia
+                                 (caixas dos cenários), à direita o fluxo líquido pela divisa
+                                 (na linha do SIN, a exportação líquida total do estado)
+   Opções: --tolerancia 1 ($/MWh), --sem-fluxo.
+
+14. rodar_classificacao_vertimento.bat  -> classificacao_vertimento.py
+   Classificação do vertimento em TRÊS ETAPAS, usina por usina, hora a hora e cenário a cenário
+   (renovável com GD e vertimento turbinável das hidrelétricas):
+     1ª etapa (rede elétrica): CMO da barra da usina x CMO do SIN PONDERADO PELA DEMANDA
+        (soma do CMO x carga de cada barra / carga total, barras CA com carga no demxba).
+        Mais de 1 $/MWh abaixo -> GARGALO DE REDE.
+     2ª etapa (só para o que não é gargalo pelo CMO): se nessa hora alguma SOMA DE CIRCUITOS do deck
+        está no limite (cmgsuc diferente de zero; sem cmgsuc, fluxo >= 99% do limite) e o estado da
+        usina está do LADO PRESO da soma -> GARGALO POR SOMA DE CIRCUITOS.
+        Lado preso: com a soma no limite superior, os estados do lado de origem; no inferior, os do
+        lado de destino (pelas pontas dos circuitos da soma, como na etapa 12). É uma aproximação por
+        estado: todas as usinas do estado do lado preso contam como atrás da soma.
+     3ª etapa (o que sobra): CMO do SIN (ponderado) no momento até 20 $/MWh (--limite-excesso,
+        perto do custo de corte das renováveis) -> EXCESSO NO SISTEMA (sobra energia de verdade);
+        acima disso -> RESTRIÇÃO OPERATIVA: não sobra energia, mas a usina verte obrigada por uma
+        regra que não aparece no CMO (defluência mínima, hidrograma, limite de geração, rampa).
+        Ex.: hidrelétricas vertendo à noite com o CMO do SIN a ~240 $/MWh.
+   Também conta o gargalo de rede que coincide com soma no limite (confirmado pelas duas etapas).
+   Precisa: cmgbus, demxba, vergnd, envetu, sumcir e cmgsuc (.hdr/.bin); csumcirc.dat,
+   sumcircelements.dat, sumcircub_b004m.dat, sumcirclb_b004m.dat e hrbmap??.dat do deck. Sem o sumcir,
+   faz só a 1ª etapa (avisa na tela).
+   Saídas em resultados_uf\classificacao_vertimento:
+     classificacao_resumo.csv          SIN, subsistemas e estados: GWh e % de cada classe, por fonte
+     classificacao_mensal.csv          o mesmo, mês a mês
+     classificacao_perfil_horario.csv  MW médio de cada classe por hora do dia
+     classificacao_usinas.csv          cada usina: GWh de cada classe
+     somas_responsaveis.csv            cada soma: % das horas no limite, estados do lado preso,
+                                       vertimento que só é gargalo pela soma e gargalo de rede na
+                                       mesma hora (coincidência)
+     funil_SIN.png                     vertimento total -> 1ª etapa -> 2ª etapa -> excesso
+     classificacao_estados.png, classificacao_subsistemas.png  GWh e % de cada classe
+     classificacao_SIN.png, por_estado\classificacao_<UF>.png, por_subsistema\classificacao_<ID>.png
+                                       por hora do dia (MW médio) e mês a mês (GWh), com os valores
+     somas_responsaveis.png            vertimento coincidente com cada soma e % das horas no limite
+   O .bat pergunta se é para refazer só os gráficos (sem ler os .bin) quando os CSVs já existem.
+   Opções: --tolerancia 1 ($/MWh), --carregamento 99 (%), --limite-excesso 20 ($/MWh), --so-graficos.
+
+15. rodar_diagnostico_hidro.bat  -> diagnostico_hidro.py
+   As hidrelétricas com mais vertimento turbinável (--usinas 12), hora a hora e cenário a cenário:
+   geração (gerhid) x potência disponível (pothid): a turbina estava livre quando verteu?;
+   vazão turbinada e vertida (qturbi, qverti) x turbinamento máximo e defluência mínima do deck;
+   CMO da barra e do SIN (etapa 6) quando verte; e as regras do deck que citam a usina:
+   restrições de geração (resger, genctr), defluência máxima/mínima em função do volume
+   (genctr_int_terms), retirada de água mês a mês (riegme, ex.: hidrograma de Belo Monte).
+   Precisa: envetu, gerhid, cmgbus (.hdr/.bin) e, se houver, pothid, qturbi, qverti; a etapa 6.
+   Saídas em resultados_uf\diagnostico_hidro: diagnostico_hidro_resumo.csv/.png,
+   diagnostico_hidro_mensal.csv, diagnostico_hidro_horario.csv, por_usina\hidro_<usina>.png.
+
+16. rodar_diagnostico_termicas.bat  -> diagnostico_termicas.py
+   Térmicas nas horas com vertimento por EXCESSO no SIN (> 100 MW, --limiar-sin): geração do SDDP
+   (gerter) separada em DENTRO do mínimo obrigatório de cada usina (o maior entre a inflexibilidade
+   do mês, gmme04??.dat, e o GerMin do ctermi/mtermi) e ACIMA dele; junto com o requisito de reserva
+   hora a hora (restrição genérica "Reserva" do genctr.dat, valores do genctr_h.dat), quando existir.
+   Precisa: gerter (.hdr/.bin); ctermi, mtermi, gmme04, hrbmap, genctr e genctr_h do deck; a etapa 6.
+   Saídas em resultados_uf\diagnostico_termicas: termicas_resumo.csv (cada usina),
+   termicas_SIN_horario.csv, termicas_SIN_mensal.csv, termicas_SIN.png (por hora e mês),
+   termicas_acima_do_minimo.png (as que mais geram acima do mínimo).
+
+17. rodar_graficos_tabelas.bat  -> graficos_tabelas.py
+   Gráficos das tabelas .csv das outras etapas que ainda não tinham gráfico (só lê os CSVs).
+   Saídas em resultados_uf\graficos_tabelas:
+     usinas_que_mais_vertem.png  renováveis e hidrelétricas com mais vertimento, por causa
+     mensal_estados.png          vertimento mês a mês por causa: SIN e cada estado
+     tecnologia_causa.png        vertimento por tecnologia e causa: SIN e os estados com mais vertimento
+     mapa_calor_cmo.png          CMO médio por mês e hora: SIN e cada estado (mesma escala)
+     limites_estados.png         capacidade de divisa de cada estado e entre pares de estados
+     mensal_tecnologia_SIN.png   geração e vertimento do SIN mês a mês por tecnologia e % vertido
+     gargalos_por_uf.png         circuitos no limite por estado e % das horas com gargalo com circuito
+                                 do estado no limite
+
+18. rodar_mapas_vertimento.bat  -> mapas_vertimento.py
+   Mapas do Brasil com o vertimento de cada estado. Só lê os CSVs da etapa 14 (classificacao_resumo.csv
+   e classificacao_usinas.csv), sem nenhum .bin: leva segundos. Pode ser rodado sozinho sobre uma
+   rodada da v16 já feita (basta a etapa 14 ter rodado com a v16).
+   Se você renomeou a pasta resultados_uf (ex.: resultados_uf_2026_v16), informe a pasta do caso ou a
+   própria pasta renomeada: o programa acha a que tem classificacao_vertimento.
+   Saídas em resultados_uf\mapas:
+     mapa_tipo_curtailment.png          uma pizza por estado: tamanho = GWh vertidos no ano; fatias =
+                                        gargalo de rede, soma de circuitos, excesso no sistema e
+                                        restrição operativa (à direita, os totais do SIN)
+     mapa_tipo_curtailment_paineis.png  um mapa por tipo, todos na mesma escala de cor (GWh)
+     mapa_tecnologias.png               uma pizza por estado: fatias = eólica, solar, GD solar, biomassa,
+                                        outras GD e PCH
+     mapa_tecnologias_paineis.png       um mapa por tecnologia, na mesma escala de cor
+     mapa_tipo_curtailment_hidro.png    o mesmo para o vertimento turbinável das hidrelétricas (se a
+                                        etapa 14 classificou as hidrelétricas)
+     mapa_vertimento_uf.csv             os números dos mapas (GWh por estado, tipo e tecnologia)
+   Estado = UF da barra de conexão da usina; renováveis COM a geração distribuída; média dos cenários.
+   Nos estados pequenos do litoral (RN, PB, PE, AL, SE, ES, RJ) e no DF a pizza ou o número ficam
+   fora do estado, ligados a ele por uma linha.
+
+SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
+   Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários
+   GB), a carga por barra (demxba) e o vertimento (vergnd, envetu). Saídas em
+   resultados_uf\sensibilidade_cmo.
+   (1) Refaz a classificação gargalo x excesso da etapa 6 trocando a referência do SIN:
+         etapa 6:  CMO do SIN = MEDIANA do CMO de todas as barras CA;
+         aqui:     CMO do SIN = média do CMO das barras CA PONDERADA PELA CARGA de cada barra
+                   (demxba), hora a hora e cenário a cenário: o "preço onde está o consumo".
+       Gargalo = CMO da barra da usina mais de 1 $/MWh abaixo da referência. Compara, por estado e
+       para o Brasil, quanto do vertimento é gargalo com cada referência.
+   (2) CMO de cada estado (mediana das suas barras, como na etapa 6) e do SIN por hora do dia, com
+       três médias: simples (todas as horas); ponderada pela carga do estado (preço médio da energia
+       consumida); ponderada pelo vertimento do estado (preço quando o estado verteu, como nos
+       gráficos das etapas 6, 7 e 9). Também o CMO do SIN nos momentos em que o estado verteu.
+   Saídas:
+     classificacao_comparada_uf.csv     por estado e BR: vertimento, gargalo e % com cada referência,
+                                        diferença em pontos percentuais, quanto é gargalo nas duas,
+                                        só pela mediana e só pela ponderada
+     classificacao_comparada_mensal.csv o mesmo, mês a mês
+     classificacao_comparada.png        % de gargalo por estado com cada referência
+     referencia_sin_comparada.csv/.png  CMO do SIN pela mediana e ponderado pela carga, por hora do dia,
+                                        e a diferença hora a hora (caixas dos cenários)
+     cmo_ponderacoes.csv                CMO de cada estado e do SIN por hora do dia e no ano: simples,
+                                        ponderado pela carga, ponderado pelo vertimento
+     cmo_ponderacoes_estados.png        SIN e os 15 estados de maior vertimento, as três médias
+   Opção --tolerancia 1 ($/MWh). Barras com carga negativa no demxba entram com carga zero.
+
+SIN COMPLETO
+   Além de estados e subsistemas, as etapas também geram o SIN completo (tudo somado):
+     etapa 1:  gergnd_sin_horario.csv, vergnd_sin_horario.csv, businj_sin_horario.csv
+     etapa 3:  graficos\SIN.png (geração e vertimento por hora do dia), mapa_calor_vergnd_sin.png,
+               mapa_calor_gergnd_sin.png, vertimento_tecnologia_sin.png
+     etapa 4:  analise_semana: gráficos "SIN completo" (arquivos _BR)
+     etapa 5:  margem_barras\margem_BR.png
+     etapa 6:  gargalo_cmo\gargalo_mensal_BR.png
+     etapa 7:  gargalo_linhas\por_estado\estado_SIN.png (vertimento, CMO, CMO quando verteu e os
+               circuitos de todo o país mais no limite)
+     etapa 8:  relacao_gargalo\relacao_SIN.png (situação de cada hora no SIN)
+     etapa 10: balanco_sin\balanco_SIN.png
+     etapa 11: baterias\bateria_SIN.png e baterias_resumo_sin.csv
+     etapa 14: classificacao_vertimento\funil_SIN.png e classificacao_SIN.png
+     etapa 15: diagnostico_hidro (as hidrelétricas do SIN que mais vertem)
+     etapa 16: diagnostico_termicas\termicas_SIN.png
+     etapa 17: graficos_tabelas (SIN em todos os gráficos)
+     etapa 18: mapas (totais do SIN ao lado de cada mapa de pizzas)
+   SITUAÇÃO DA HORA NO SIN: nos estados, a hora conta "com vertimento" com mais de 1 MW. No SIN
+   inteiro quase toda hora tem 1 MW vertido em algum lugar; por isso, no balanço (etapa 10) e na
+   relação (etapa 8) do SIN o limite é 100 MW (opção --limiar-sin).
+   NÚMEROS NO HACHURADO (etapa 10): acima de cada barra aparecem os MW vertidos de cada causa
+   (gargalo + excesso; no subsistema: entre + dentro + excesso). Quando o número dividido passaria do
+   topo do gráfico ou encostaria no título, aparece só o total. A legenda de cores aparece também
+   embaixo dos três gráficos do meio.
+
+APRESENTAÇÃO: rodar_apresentacao.bat  -> apresentacao.py
+   Rode depois do rodar_tudo.bat. Monta o PowerPoint
+     resultados_uf\apresentacao\apresentacao_vertimento_<ano>.pptx
+   com os gráficos das etapas, na ordem: mensagem principal (números), método, quanto e onde
+   (mapa do Brasil), SIN completo (geração, vertimento, balanço e baterias), quando, por quê
+   (gargalo x excesso), subsistemas, linhas no limite, os 5 estados com mais vertimento,
+   baterias (quanto do vertimento absorvem, por estado e subsistema), conclusões, limitações e
+   anexo (demais estados e subsistemas).
+   - Os títulos com números são calculados dos CSVs (nada digitado à mão). Revise as frases
+     de conclusão no PowerPoint.
+   - Gera também mapa_vertimento_uf.png (mapa do Brasil: GWh vertidos e % por gargalo, por
+     estado) e tecnologia_uf.png, só com o ano e com a geração distribuída.
+   - Gráficos altos (por estado e por subsistema) são divididos em 2 ou 3 slides, para ficarem
+     legíveis. Cada slide traz no rodapé o arquivo de origem.
+   - Slides cujo gráfico não existe são pulados (a lista aparece na janela).
+   - O contorno dos estados vem do arquivo mapa_uf.json (malha do IBGE), que deve ficar nesta
+     pasta; ele serve só para desenhar o mapa.
+   - Na primeira vez o .bat instala o pacote python-pptx (python -m pip install python-pptx).
+   - Feche a apresentação no PowerPoint antes de rodar de novo.
+
+APRESENTAÇÃO DETALHADA: rodar_apresentacao_detalhada.bat  -> apresentacao_detalhada.py
+   Rode depois do rodar_tudo.bat. Monta
+     resultados_uf\apresentacao\apresentacao_detalhada_<ano>.pptx
+   só com ranking, tecnologia, mapa de calor e injeção x vertimento (estados e subsistemas),
+   o balanço, a situação de cada hora do dia e os gráficos de circuitos (no limite,
+   com mais vertimento coincidente e não monitorados acima de 100%) e as baterias, na ordem:
+   SIN completo -> Brasil -> cada subsistema -> cada estado (do maior para o menor vertimento). Cada slide tem à
+   direita um quadro "Como ler" e, nas anotações do apresentador, a explicação completa.
+   Os balanços ocupam 2 slides cada; os gráficos de circuitos, 1 slide por parte de 20.
+
+EXEMPLO COM DADOS REAIS: rodar_exemplo_cmo.bat  -> exemplo_cmo.py
+   Mostra de onde vem cada ponto do gráfico subsistema_<ID>.png. Pergunta o subsistema (ex.: NE),
+   a hora do dia (ex.: 22) e a fonte (renovável ou hidrelétrica) e lista TODOS os momentos do ano
+   (mês, dia, cenário) em que alguma usina do subsistema verteu nessa hora, com o MW vertido, o
+   CMO da barra da usina, o CMO do subsistema, o CMO do SIN e a classificação. Depois faz as contas:
+     Σ(CMO × MW vertido) ÷ Σ MW vertido  = pontos do painel "CMO no momento em que verteu"
+     Σ MW de cada tipo ÷ vezes da hora    = altura e cores da barra do painel de vertimento
+   Saída em resultados_uf\gargalo_subsistema: exemplo_cmo_<SUB>_<hora>h_<fonte>.txt (as contas)
+   e .csv (todos os momentos). Lê o cmgbus e o vergnd/envetu: leva alguns minutos.
+
+TABELAS DE ESTADO PARA OUTRO DECK: rodar_tabelas_uf.bat  -> barras_uf.py
+   Use quando trocar de deck (barras ou usinas novas). Pergunta a pasta do deck e refaz, nesta
+   pasta, de uma vez: barras_uf.csv, usinas_renovaveis_uf.csv, conexoes_usinas_uf.csv (renováveis,
+   hidrelétricas e térmicas), cargas_uf.csv e resumo_uf.csv. As tabelas atuais são guardadas antes
+   em tabelas_anteriores. Hidrelétricas e térmicas ligadas pelas unidades (hydrounit??/thermunit??)
+   e as baterias (cbattery??) são lidas direto do deck em cada etapa: só precisam das barras novas
+   no barras_uf.csv.
+
+
+SE DER ERRO
+-----------
+- "numpy/matplotlib não está instalado": rode  python -m pip install numpy matplotlib
+- "'python' não é reconhecido": reinstale o Python marcando "Add python.exe to PATH",
+  ou rode os .bat pelo Anaconda Prompt.
+- "o .bin tem X bytes, mas o .hdr indica Y": o .bin está incompleto ou é de outra rodada.
+- Qualquer outro: copie as mensagens da janela preta e envie para análise.
+
+Todos os CSV usam vírgula como separador e ponto decimal (como os CSV do SDDP).

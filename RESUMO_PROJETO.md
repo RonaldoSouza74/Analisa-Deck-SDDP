@@ -281,4 +281,10 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
 - Pacote: `downloads/v16_com_GD/agregacao_uf_v16_com_GD.zip`, montado por `variantes/monta_pacote_variante.sh`.
 - Teste: caso sintético (2 meses, 2 cenários) a partir dos .hdr do deck antigo; etapas 1 e 6 dão os mesmos números
   da v16 para as tecnologias centralizadas e hidro, e a GD passa a somar.
+- **Correção do pedido (06/12/2026):** o usuário queria a GD na versão **com os mapas** (v16_1). Criada a
+  variante `variantes/v16_1_com_GD/scripts` = `scripts/` (v16_1) + o mesmo patch da GD (diff v16 → v16_com_GD aplicado
+  com `patch`), mais: `mapas_vertimento.py` com GD solar e outras GD nas pizzas (ordem Eólica, Solar, GD solar,
+  Biomassa, Outras GD, PCH) e textos `TXT_GD_LONGO`; rodapé do `balanco_<grupo>_total_por_hora.png`.
+  Pacote `downloads/v16_1_com_GD/agregacao_uf_v16_1_com_GD.zip`. É esta a variante com GD a usar; a v16_com_GD
+  fica só como registro.
 
