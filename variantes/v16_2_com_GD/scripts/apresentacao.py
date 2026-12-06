@@ -28,7 +28,7 @@ import re
 import sys
 from _base import pasta_base  # noqa: E402
 
-from _base import INCLUIR_GD, TXT_GD, TXT_GD_LONGO, TXT_GD_METODO, TXT_GD_METODO_CURTO  # noqa: E402
+from _base import INCLUIR_GD, TXT_GD_LONGO, TXT_GD_METODO, TXT_GD_METODO_CURTO  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, GRADE, FUNDO, plt, np            # noqa: E402
 from gargalo_cmo import modo_referencia                                           # noqa: E402
@@ -207,7 +207,7 @@ def mapa(N, saida, ano):
         cb = fig.colorbar(sm, ax=ax, orientation='horizontal', fraction=0.035, pad=0.02, aspect=40)
         cb.outline.set_visible(False)
         cb.ax.tick_params(labelsize=8, colors=TEXTO2)
-    fig.suptitle(f'Vertimento renovável por estado, {ano} ({TXT_GD_LONGO})', x=0.01, ha='left',
+    fig.suptitle(f'Vertimento renovável por estado, {ano}', x=0.01, ha='left',
                  fontsize=14, fontweight='bold')
     fig.text(0.01, 0.01, 'Estado = UF da barra de conexão da usina. Média dos cenários. % por gargalo só para estados '
              'com 10 GWh ou mais (cinza = abaixo disso). Contorno dos estados: IBGE. Dados: gargalo_cmo.',
@@ -249,7 +249,7 @@ def grafico_tecnologia(N, saida, ano):
             ax.set_xlim(0, tot.max() * 1.15)
             ax.set_title('Vertimento no ano (GWh, média dos cenários)', loc='left', fontsize=10)
             ax.legend(loc='lower right', fontsize=8, frameon=False)
-    fig.suptitle(f'Vertimento renovável por estado e tecnologia, {ano} ({TXT_GD_LONGO})', x=0.01, ha='left',
+    fig.suptitle(f'Vertimento renovável por estado e tecnologia, {ano}', x=0.01, ha='left',
                  fontsize=13, fontweight='bold')
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     nome = os.path.join(saida, 'tecnologia_uf.png')
@@ -460,7 +460,7 @@ def main():
     # mensagem principal
     cartoes = []
     if tot_ren > 0:
-        cartoes.append((f'{br(tot_ren)} GWh', f'vertimento renovável em {ano} ({TXT_GD_LONGO})'))
+        cartoes.append((f'{br(tot_ren)} GWh', f'vertimento renovável em {ano}'))
         cartoes.append((f'{br(pct(ren[0], tot_ren))}%', 'do vertimento renovável ocorre com a usina atrás de um '
                                                         'gargalo de transmissão; o resto é excesso no sistema'))
     if hid.sum() > 0:
@@ -622,6 +622,9 @@ def main():
                  notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os quatro tipos da classificação.')
         D.imagem('Mapa: vertimento de cada tipo por estado', 'mapas/mapa_tipo_curtailment_paineis.png', partes=1)
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
+        D.imagem('Mapa da rede: onde verte e circuitos mais carregados', 'mapas_rede/mapa_rede_SIN.png',
+                 notas='Barras com vertimento (tamanho = GWh; cor = tipo que mais pesou) e os circuitos monitorados mais '
+                       'carregados (% das horas no limite). Posições com * são estimadas pelas barras vizinhas na rede.')
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
 
     # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
@@ -770,7 +773,7 @@ def main():
     # fechamento
     conc = []
     if tot_ren > 0:
-        conc.append(f'• Quanto: {br(tot_ren)} GWh de vertimento renovável em {ano} ({TXT_GD})'
+        conc.append(f'• Quanto: {br(tot_ren)} GWh de vertimento renovável em {ano}'
                     + (f' e {br(hid.sum())} GWh de vertimento turbinável.' if hid.sum() > 0 else '.'))
         conc.append(f'• Onde: {", ".join(top5)} concentram '
                     f'{br(pct(sum(N["uf"]["renovavel"][u].sum() for u in top5), tot_ren))}%.')

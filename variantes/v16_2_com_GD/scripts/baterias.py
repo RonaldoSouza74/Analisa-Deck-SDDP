@@ -46,7 +46,6 @@ import sys
 import time
 from _base import pasta_base  # noqa: E402
 
-from _base import TXT_GD  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano, ids_subsistemas, num                         # noqa: E402
 from gargalo_cmo import abrir, bloco, ler_tab                                       # noqa: E402
@@ -619,7 +618,7 @@ def figura_reducao(G, resumo, series, ano, saida, causas):
     for ax in axs:
         ax.grid(axis='x', color=GRADE, linewidth=0.6)
         ax.set_axisbelow(True)
-    fig.suptitle(f'Baterias × vertimento renovável ({TXT_GD}) por {G["rot"]}, {ano}', x=0.01, ha='left', fontsize=13,
+    fig.suptitle(f'Baterias × vertimento renovável por {G["rot"]}, {ano}', x=0.01, ha='left', fontsize=13,
                  fontweight='bold')
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     fig.savefig(os.path.join(saida, f'baterias_reducao_{G["sufixo"]}.png'), dpi=125)

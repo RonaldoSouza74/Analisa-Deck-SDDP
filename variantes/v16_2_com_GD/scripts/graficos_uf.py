@@ -37,7 +37,7 @@ import re
 import sys
 from _base import pasta_base  # noqa: E402
 
-from _base import INCLUIR_GD, TXT_GD, TXT_GD_LONGO, fora_do_vertimento  # noqa: E402
+from _base import fora_do_vertimento  # noqa: E402
 try:
     import numpy as np
     import matplotlib
@@ -48,7 +48,7 @@ except ImportError as e:
 
 VARS = {
     'gergnd': dict(titulo='Geração renovável', cor='#1baf7a'),
-    'vergnd': dict(titulo=f'Vertimento renovável ({TXT_GD})', cor='#eb6834'),
+    'vergnd': dict(titulo='Vertimento renovável', cor='#eb6834'),
     'businj': dict(titulo='Injeção líquida nas barras', cor='#2a78d6'),
     'bus_inj': dict(titulo='Injeção líquida nas barras', cor='#2a78d6'),
 }
@@ -484,8 +484,8 @@ def vertimento_tecnologia(pasta, saida, G=GRUPO_UF, sub_usina=None):
                             fontweight='bold')
             esq += v
     onde = 'UF da barra de conexão' if G['rot'] == 'estado' else 'subsistema da barra de conexão'
-    tit = (f'Vertimento renovável por {G["rot"]} e tecnologia, {TXT_GD_LONGO} ({onde})' if G['rot'] != 'SIN'
-           else f'Vertimento renovável do SIN completo por tecnologia, {TXT_GD_LONGO}')
+    tit = (f'Vertimento renovável por {G["rot"]} e tecnologia ({onde})' if G['rot'] != 'SIN'
+           else 'Vertimento renovável do SIN completo por tecnologia')
     fig.suptitle(tit,
                  x=0.01, ha='left',
                  fontsize=13, fontweight='bold')

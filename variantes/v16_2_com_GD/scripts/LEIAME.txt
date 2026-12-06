@@ -1,14 +1,16 @@
 PACOTE AGREGACAO_UF - análise por estado das saídas do SDDP
 ===========================================================
 
-VERSÃO v16_1 COM GD (v16_1, com os mapas, + geração distribuída em todas as contas)
+VERSÃO v16_2 COM GD (v16_1, com os mapas, + geração distribuída em todas as contas + mapas da rede)
    Esta versão é a v16_1 (tabelas do deck PDE 2036 ano 2026 corrigido, mapas da etapa 18 e balanço com
-   o total do ano por hora) com UMA diferença:
+   o total do ano por hora) com a etapa 19 nova (mapas da rede: barras com vertimento e circuitos mais
+   carregados) e esta diferença nas contas:
    a geração distribuída (MMGD = GD solar, OMGD = outras GD) ENTRA no vertimento renovável e em
    todas as contas que usam o vertimento: agregação por estado (etapa 1), gráficos por estado e
    por tecnologia, gargalo x excesso (etapas 6 a 9), balanço, baterias, somas de circuitos,
    classificação em três etapas (etapa 14), mapas (etapa 18) e apresentações. A geração da GD já contava antes.
-   Os títulos e textos dos gráficos dizem "com GD" / "com a geração distribuída".
+   Os títulos dos gráficos não dizem "com GD"; a inclusão da GD aparece nas notas de rodapé e nos
+   textos de método das apresentações.
    A chave é INCLUIR_GD no arquivo _base.py (True = com GD; False = volta a ser a v16_1 sem GD).
    Os resultados desta versão NÃO devem ser misturados com os da v16_1 sem GD: rode numa pasta de
    programas separada e, se quiser guardar os dois, renomeie a pasta resultados_uf da rodada
@@ -49,7 +51,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
      de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
      comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
 
-Ele roda as 18 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 19 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -556,6 +558,28 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    Estado = UF da barra de conexão da usina; renováveis COM a geração distribuída; média dos cenários.
    Nos estados pequenos do litoral (RN, PB, PE, AL, SE, ES, RJ) e no DF a pizza ou o número ficam
    fora do estado, ligados a ele por uma linha.
+
+19. rodar_mapas_rede.bat  -> mapas_rede.py
+   Mapas da rede: ONDE ficam as barras em que as usinas vertem e os CIRCUITOS MAIS CARREGADOS. Só lê
+   os CSVs das etapas 7 (circuitos_no_limite.csv) e 14 (classificacao_usinas.csv), as tabelas do
+   pacote e o cadastro da rede do deck (dcirc, mcirc, dtrans, mtrans): leva menos de um minuto.
+   Posição das barras: coordenadas do gcbus.dat do deck (estão no barras_uf.csv). Para as barras sem
+   coordenada, a posição é ESTIMADA pela média das barras vizinhas mais próximas na rede que têm
+   coordenada (até 6 ligações); sem nenhuma, fica no centro do estado. Barra com posição estimada
+   aparece com contorno tracejado e um * na lista; circuito com ponta estimada, em traço mais fino.
+   Saídas em resultados_uf\mapas_rede:
+     mapa_rede_SIN.png            barras com vertimento renovável (tamanho = GWh no ano; cor = tipo de
+                                  vertimento que mais pesou na barra) e os 30 circuitos monitorados mais
+                                  carregados (cor e espessura = % das horas do ano no limite; transformador
+                                  ou circuito muito curto = losango); à direita, as 10 barras que mais
+                                  vertem (B1...) e os 10 circuitos mais carregados (C1...), numerados no mapa
+     mapa_rede_SIN_hidro.png      o mesmo para o vertimento turbinável das hidrelétricas
+     por_estado\mapa_rede_<UF>.png aproximado nos 10 estados com mais vertimento renovável (barras do
+                                  estado e circuitos com pelo menos uma ponta nele)
+     barras_vertimento_mapa.csv   barra, estado, coordenadas, se a posição é do deck ou estimada, GWh por tipo
+     circuitos_mapa.csv           circuito, estados, coordenadas das pontas, % das horas no limite,
+                                  carregamento máximo e vertimento coincidente
+   Opções: --circuitos 30 (quantos circuitos desenhar) e --estados 10 (quantos estados aproximados).
 
 SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
    Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários

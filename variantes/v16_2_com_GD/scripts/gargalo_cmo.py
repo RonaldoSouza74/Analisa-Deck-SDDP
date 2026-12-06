@@ -36,7 +36,7 @@ import csv
 import os
 import sys
 from _base import pasta_base  # noqa: E402
-from _base import INCLUIR_GD, TXT_GD, TXT_GD_LONGO, fora_do_vertimento, eh_gd  # noqa: E402
+from _base import INCLUIR_GD, TXT_GD_LONGO, fora_do_vertimento, eh_gd  # noqa: E402
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -44,7 +44,7 @@ from agrega_saidas_uf import ler_hdr, mes_ano                                   
 from graficos_uf import ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa: E402
 
 COR_GARG, COR_SIST = '#e34948', '#8a8984'
-FONTES = [('ren', 'vergnd', f'renovável ({TXT_GD})'), ('hid', 'envetu', 'hidrelétrico (vertimento turbinável)')]
+FONTES = [('ren', 'vergnd', 'renovável'), ('hid', 'envetu', 'hidrelétrico (vertimento turbinável)')]
 
 
 # ----------------------------------------------------------------------------

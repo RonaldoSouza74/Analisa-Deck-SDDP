@@ -22,7 +22,6 @@ import os
 import sys
 from _base import pasta_base  # noqa: E402
 
-from _base import TXT_GD  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano                                            # noqa: E402
 from gargalo_cmo import abrir, bloco, mapear_usinas, Carga, cmo_ponderado, modo_referencia  # noqa: E402
@@ -83,7 +82,7 @@ def main():
     carga = Carga(a.caso, cmg) if modo == 'demanda' else None
     if carga is not None and not carga.ok:
         modo, carga = 'mediana', None
-    print(f'{len(sel)} usinas de {"renováveis (" + TXT_GD + ")" if f_ == "ren" else "hidrelétricas"} no subsistema {sub}; '
+    print(f'{len(sel)} usinas de {"renováveis" if f_ == "ren" else "hidrelétricas"} no subsistema {sub}; '
           f'{len(cols_sub)} barras no subsistema; hora {hora}; {len(estagios)} meses x {n_cen} cenários')
 
     linhas = []
@@ -125,7 +124,7 @@ def main():
 
     # --- texto com as contas -------------------------------------------------------------
     T = []
-    fonte_txt = f'renovável ({TXT_GD})' if f_ == 'ren' else 'hidrelétrico (vertimento turbinável)'
+    fonte_txt = 'renovável' if f_ == 'ren' else 'hidrelétrico (vertimento turbinável)'
     T.append(f'Subsistema {sub} ({nome_sub}) — vertimento {fonte_txt} — hora {hora} ({hora - 1:02d}h-{hora:02d}h), {a.ano}')
     T.append(f'Vezes que a hora {hora} ocorreu no ano: {n_vezes} (dias x {n_cen} cenários)')
     T.append(f'Momentos usina x dia x cenário com vertimento nessa hora: {len(linhas)} (lista completa em {base}.csv)')

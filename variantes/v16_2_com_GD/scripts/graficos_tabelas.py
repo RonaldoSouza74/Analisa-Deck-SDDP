@@ -26,7 +26,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base import INCLUIR_GD, TECS_GD, TXT_GD  # noqa: E402
+from _base import INCLUIR_GD, TECS_GD  # noqa: E402
 from graficos_uf import (ORDEM_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np, ler_horario, hora_do_dia,  # noqa
                          TEC_COR, TEC_NOME, TEC_ORDEM)
 
@@ -62,7 +62,7 @@ def usinas(res, saida, ano, feitos):
     rs = ler(os.path.join(res, 'gargalo_cmo', 'vertimento_causa_usina.csv'))
     if not rs:
         return
-    grupos = [('renovavel', f'Renováveis ({TXT_GD})', 25), ('hidro_turbinavel', 'Hidrelétricas (vertimento turbinável)', 20)]
+    grupos = [('renovavel', 'Renováveis', 25), ('hidro_turbinavel', 'Hidrelétricas (vertimento turbinável)', 20)]
     grupos = [g for g in grupos if any(r['fonte'] == g[0] for r in rs)]
     fig, axs = plt.subplots(1, len(grupos), figsize=(8 * len(grupos), 9.5), squeeze=False)
     for ax, (f_, rot, top) in zip(axs[0], grupos):
@@ -125,7 +125,7 @@ def mensal_estados(res, saida, ano, feitos):
     from matplotlib.patches import Patch
     fig.legend(handles=[Patch(color=COR_G, label='por gargalo'), Patch(color=COR_E, label='por excesso')],
                loc='upper right', ncol=2, fontsize=9, frameon=False)
-    fig.suptitle(f'Vertimento mês a mês por causa (GWh, renovável {TXT_GD} + hidrelétrico turbinável), {ano}', x=0.01,
+    fig.suptitle(f'Vertimento mês a mês por causa (GWh, renovável + hidrelétrico turbinável), {ano}', x=0.01,
                  ha='left', fontsize=13, fontweight='bold')
     fig.tight_layout(rect=(0, 0, 1, 1 - 0.6 / fig.get_figheight()))
     salvar(fig, saida, 'mensal_estados.png', feitos)
@@ -304,7 +304,7 @@ def mensal_tecnologia(res, saida, ano, feitos):
     fig, axs = plt.subplots(npn, 1, figsize=(15, 3.8 * npn + 1), squeeze=False)
     axs = axs[:, 0]
     paineis = ([('gergnd', 'Geração renovável (GWh no mês)')] if 'gergnd' in dados else []) + \
-        [('vergnd', f'Vertimento renovável, {TXT_GD} (GWh no mês)')]
+        [('vergnd', 'Vertimento renovável (GWh no mês)')]
     for ax, (v, rot) in zip(axs, paineis):
         base = np.zeros(12)
         for t in tecs:

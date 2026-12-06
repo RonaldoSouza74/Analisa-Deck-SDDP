@@ -45,7 +45,7 @@ import datetime
 import os
 import sys
 from _base import pasta_base  # noqa: E402
-from _base import TXT_GD, TXT_GD_LONGO  # noqa: E402
+from _base import TXT_GD_LONGO  # noqa: E402
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -59,7 +59,7 @@ from graficos_uf import MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np             
 CAUSAS = [('entre', 'gargalo entre subsistemas'), ('dentro', 'gargalo dentro do subsistema (rede interna)'),
           ('exc', 'excesso no sistema (falta de demanda)')]
 COR = {'entre': '#e34948', 'dentro': '#eb6834', 'exc': '#8a8984'}
-FONTES = [('ren', f'renovável ({TXT_GD})'), ('hid', 'hidrelétrico (vertimento turbinável)')]
+FONTES = [('ren', 'renovável'), ('hid', 'hidrelétrico (vertimento turbinável)')]
 CORES_VIZ = ['#1baf7a', '#6250d6', '#e87ba4']
 COR_SUB = '#2a78d6'
 
@@ -565,7 +565,7 @@ def main():
             ax.set_visible(False)
         fig.legend(handles=leg_causas, loc='upper left', ncol=3, fontsize=9, frameon=False,
                    bbox_to_anchor=(0.005, 1 - 0.42 / fig.get_figheight()))
-        fig.suptitle(f'Vertimento renovável ({TXT_GD}) + hidrelétrico por subsistema e causa, mês a mês (GWh), {a.ano}',
+        fig.suptitle(f'Vertimento renovável + hidrelétrico por subsistema e causa, mês a mês (GWh), {a.ano}',
                      x=0.01, y=1 - 0.12 / fig.get_figheight(), ha='left', fontsize=13, fontweight='bold')
         fig.subplots_adjust(left=0.05, right=0.99, top=1 - 0.9 / fig.get_figheight(), bottom=0.35 / fig.get_figheight(),
                             hspace=0.55, wspace=0.18)

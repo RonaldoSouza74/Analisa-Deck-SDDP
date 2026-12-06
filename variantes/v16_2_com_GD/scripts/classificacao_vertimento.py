@@ -58,7 +58,6 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import pasta_base                                                    # noqa: E402
-from _base import TXT_GD  # noqa: E402
 from agrega_saidas_uf import mes_ano, ids_subsistemas                            # noqa: E402
 from gargalo_cmo import abrir, bloco, mapear_usinas                              # noqa: E402
 from somas_circuitos import (ler_somas, ler_membros, mapa_blocos, limites_deck, ler_limites_tempo,  # noqa: E402
@@ -70,7 +69,7 @@ CLASSES = [('rede', 'gargalo de rede (CMO)', '#e34948'),
            ('exc', 'excesso no sistema (CMO do SIN baixo)', '#c3c2b7'),
            ('oper', 'restrição operativa (CMO do SIN alto)', '#eda100')]
 CHAVES = ('gargalo_rede', 'gargalo_soma_circuitos', 'excesso_sistema', 'restricao_operativa')
-FONTES = {'ren': f'renovável ({TXT_GD})', 'hid': 'hidrelétrico (vertimento turbinável)'}
+FONTES = {'ren': 'renovável', 'hid': 'hidrelétrico (vertimento turbinável)'}
 
 
 def br(x, c=0):
@@ -558,7 +557,7 @@ def ranking(res, tipo, suf, saida, ano):
             for i, g in enumerate(nomes):
                 ax.text(dados[g]['total_GWh'], i, f'  {br(dados[g]["total_GWh"])}', va='center', fontsize=8,
                         color=TEXTO2)
-            ax.set_title(f'Vertimento no ano (GWh, média dos cenários; renovável {TXT_GD} + hidrelétrico turbinável)',
+            ax.set_title('Vertimento no ano (GWh, média dos cenários; renovável + hidrelétrico turbinável)',
                          loc='left', fontsize=10)
             ax.legend(loc='lower right', fontsize=8.5, frameon=False)
     fig.suptitle(f'Classificação do vertimento por {tipo}, {ano}: 1ª etapa CMO ponderado pela demanda, '

@@ -31,7 +31,6 @@ import datetime
 import os
 import sys
 from _base import pasta_base  # noqa: E402
-from _base import TXT_GD  # noqa: E402
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -148,7 +147,7 @@ def figura_estado(uf, linhas_perfil, top_m, top_n, pasta, a, NB, PASSO, horas):
     fig, axs = plt.subplots(n_pain, 1, figsize=(15, 2.5 * n_pain + 1.3), sharex=True)
     LEG = dict(loc='upper left', bbox_to_anchor=(1.01, 1.0), borderaxespad=0, frameon=False, fontsize=8)
     # 1 e 2) vertimento por causa
-    for ax, f_, rot in ((axs[0], 'ren', f'renovável ({TXT_GD})'), (axs[1], 'hid', 'hidrelétrico (vertimento turbinável)')):
+    for ax, f_, rot in ((axs[0], 'ren', 'renovável'), (axs[1], 'hid', 'hidrelétrico (vertimento turbinável)')):
         gg, xx = np.nan_to_num(col(f'vert_{f_}_gargalo_MW')), np.nan_to_num(col(f'vert_{f_}_excesso_MW'))
         ax.bar(horas, gg, color=COR_LIM, width=0.75, edgecolor=FUNDO, linewidth=0.8)
         ax.bar(horas, xx, bottom=gg, color=COR_EXC, width=0.75, edgecolor=FUNDO, linewidth=0.8)

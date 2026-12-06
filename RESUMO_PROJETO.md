@@ -282,9 +282,17 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
 - Teste: caso sintético (2 meses, 2 cenários) a partir dos .hdr do deck antigo; etapas 1 e 6 dão os mesmos números
   da v16 para as tecnologias centralizadas e hidro, e a GD passa a somar.
 - **Correção do pedido (06/12/2026):** o usuário queria a GD na versão **com os mapas** (v16_1). Criada a
-  variante `variantes/v16_1_com_GD/scripts` = `scripts/` (v16_1) + o mesmo patch da GD (diff v16 → v16_com_GD aplicado
+  variante `variantes/v16_2_com_GD/scripts` (antes v16_1_com_GD) = `scripts/` (v16_1) + o mesmo patch da GD (diff v16 → v16_com_GD aplicado
   com `patch`), mais: `mapas_vertimento.py` com GD solar e outras GD nas pizzas (ordem Eólica, Solar, GD solar,
   Biomassa, Outras GD, PCH) e textos `TXT_GD_LONGO`; rodapé do `balanco_<grupo>_total_por_hora.png`.
   Pacote `downloads/v16_1_com_GD/agregacao_uf_v16_1_com_GD.zip`. É esta a variante com GD a usar; a v16_com_GD
   fica só como registro.
+- **v16_2 com GD (06/12/2026)**, a pedido do usuário: (1) títulos dos gráficos e mapas SEM "com GD" (a GD fica só
+  nos rodapés e nos textos de método); (2) etapa 19 nova, `mapas_rede.py` / `rodar_mapas_rede.bat`: barras com
+  vertimento (classificacao_usinas.csv → barra pelas tabelas; tamanho = GWh, cor = tipo que mais pesou) e circuitos
+  monitorados mais carregados (circuitos_no_limite.csv da etapa 7 → pontas pelo dcirc/dtrans do deck; cor/espessura =
+  % das horas no limite; trafo/curto = losango). Coordenadas: gcbus.dat (no barras_uf.csv, ~44% das barras); as
+  demais estimadas pela média das vizinhas com coordenada (BFS até 6 ligações) ou centro do estado. Mapas SIN,
+  SIN hidro e 10 estados; CSVs barras_vertimento_mapa.csv e circuitos_mapa.csv; slide na apresentação.
+  Pacote `downloads/v16_2_com_GD/`; o da v16_1_com_GD foi para `downloads/versoes_anteriores/v16_1_com_GD/`.
 

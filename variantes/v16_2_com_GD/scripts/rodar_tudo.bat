@@ -19,11 +19,12 @@ rem  15) diagnostico das hidreletricas que mais vertem (turbina livre? CMO? regr
 rem  16) diagnostico das termicas: geracao x minimo obrigatorio (inflexibilidade) x requisito de reserva
 rem  17) graficos das tabelas (.csv) que nao tinham grafico
 rem  18) mapas do Brasil: vertimento por estado, tipo de curtailment e tecnologia
+rem  19) mapas da rede: barras com vertimento e circuitos mais carregados
 rem Deixe este arquivo na mesma pasta dos scripts .py e das tabelas .csv e de dois cliques nele.
 
 cd /d "%~dp0"
 echo.
-echo ===== VERSAO v16_1 COM GD: a geracao distribuida (MMGD/OMGD) entra no vertimento =====
+echo ===== VERSAO v16_2 COM GD: a geracao distribuida (MMGD/OMGD) entra no vertimento =====
 echo.
 echo Cole o caminho da pasta do caso SDDP (com os .hdr/.bin das saidas e os hrload??.dat)
 echo e tecle Enter:
@@ -39,7 +40,7 @@ del "%RES%\_teste_escrita.tmp" 2> nul
 set LOG=%RES%\log_rodar_tudo.txt
 >> "%LOG%" echo.
 >> "%LOG%" echo ================================================================
->> "%LOG%" echo rodar_tudo.bat (v16_1 COM GD) - %DATE% %TIME%
+>> "%LOG%" echo rodar_tudo.bat (v16_2 COM GD) - %DATE% %TIME%
 >> "%LOG%" echo Pasta do caso: %CASO%
 
 echo.
@@ -66,7 +67,7 @@ if not "%ANO%"=="" for /f "tokens=1 delims=-,; " %%a in ("%ANO%") do set ANO=%%a
 if "%ANO%"=="" set ANO=2030
 
 echo.
-echo Comecar a partir de qual etapa? (1 a 18)
+echo Comecar a partir de qual etapa? (1 a 19)
 echo   Enter = 1 (roda tudo). Use outro numero para continuar uma rodada que parou no meio:
 echo   as etapas anteriores nao sao refeitas (os resultados delas ja estao em resultados_uf).
 echo   S = pular so a etapa 1 (o mesmo que 2).
@@ -76,7 +77,7 @@ if /i "%INICIO%"=="S" set INICIO=2
 if "%INICIO%"=="" set INICIO=1
 set /a INICIO=%INICIO% 2> nul
 if %INICIO% LSS 1 set INICIO=1
-if %INICIO% GTR 18 set INICIO=1
+if %INICIO% GTR 19 set INICIO=1
 
 echo.
 echo Pasta do caso: %CASO%
@@ -95,19 +96,19 @@ echo   (vergnd_uf_horario.csv, gergnd_uf_horario.csv, businj_uf_horario.csv).
 echo   A rodada vai comecar pela etapa 1.
 :etapa1
 echo.
-call :msg "===== [1/18] Agregando as saidas do SDDP por estado ====="
+call :msg "===== [1/19] Agregando as saidas do SDDP por estado ====="
 python com_log.py "%LOG%" agrega_saidas_uf.py "%CASO%"
 if errorlevel 1 goto erro
 
 :etapa2
 echo.
-call :msg "===== [2/18] Limites de exportacao/importacao por estado ====="
+call :msg "===== [2/19] Limites de exportacao/importacao por estado ====="
 python com_log.py "%LOG%" limites_uf.py "%CASO%" "%~dp0." "%RES%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa3
 echo.
-call :msg "===== [3/18] Graficos por estado ====="
+call :msg "===== [3/19] Graficos por estado ====="
 if not defined EST goto sem_estagios
 python com_log.py "%LOG%" graficos_uf.py "%RES%" --estagios %EST%
 goto depois_graficos
@@ -118,97 +119,103 @@ if errorlevel 1 goto erro
 
 :etapa4
 echo.
-call :msg "===== [4/18] Dias uteis x fins de semana ====="
+call :msg "===== [4/19] Dias uteis x fins de semana ====="
 python com_log.py "%LOG%" analise_semana_carga.py "%RES%" --caso "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa5
 echo.
-call :msg "===== [5/18] Margem de escoamento das barras ====="
+call :msg "===== [5/19] Margem de escoamento das barras ====="
 python com_log.py "%LOG%" margem_barras.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa6
 echo.
-call :msg "===== [6/18] Vertimento por gargalo x excesso no sistema (custo marginal) ====="
+call :msg "===== [6/19] Vertimento por gargalo x excesso no sistema (custo marginal) ====="
 python com_log.py "%LOG%" gargalo_cmo.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa7
 echo.
-call :msg "===== [7/18] Linhas e transformadores no limite (fluxos) e graficos horarios por estado ====="
+call :msg "===== [7/19] Linhas e transformadores no limite (fluxos) e graficos horarios por estado ====="
 python com_log.py "%LOG%" gargalo_linhas.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa8
 echo.
-call :msg "===== [8/18] Relacao: vertimento x injecao x CMO x fluxo e limite fisico das linhas ====="
+call :msg "===== [8/19] Relacao: vertimento x injecao x CMO x fluxo e limite fisico das linhas ====="
 python com_log.py "%LOG%" relacao_gargalo.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa9
 echo.
-call :msg "===== [9/18] Vertimento por gargalo entre subsistemas x excesso (CMO dos subsistemas) ====="
+call :msg "===== [9/19] Vertimento por gargalo entre subsistemas x excesso (CMO dos subsistemas) ====="
 python com_log.py "%LOG%" gargalo_subsistema.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa10
 echo.
-call :msg "===== [10/18] Balanco por estado, por subsistema e do SIN nas horas de vertimento ====="
+call :msg "===== [10/19] Balanco por estado, por subsistema e do SIN nas horas de vertimento ====="
 python com_log.py "%LOG%" balanco_uf.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa11
 echo.
 if not exist "%CASO%\gerbat.hdr" goto sem_baterias
-call :msg "===== [11/18] Baterias: carga, descarga e vertimento absorvido ====="
+call :msg "===== [11/19] Baterias: carga, descarga e vertimento absorvido ====="
 python com_log.py "%LOG%" baterias.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 goto fim_baterias
 :sem_baterias
-call :msg "===== [11/18] Baterias: gerbat.hdr nao encontrado na pasta do caso, etapa pulada ====="
+call :msg "===== [11/19] Baterias: gerbat.hdr nao encontrado na pasta do caso, etapa pulada ====="
 :fim_baterias
 
 :etapa12
 echo.
-call :msg "===== [12/18] Somas de circuitos: limites, horas no limite e permanencia ====="
+call :msg "===== [12/19] Somas de circuitos: limites, horas no limite e permanencia ====="
 python com_log.py "%LOG%" somas_circuitos.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa13
 echo.
-call :msg "===== [13/18] Estado x vizinhos: diferenca de CMO e fluxo real em cada divisa ====="
+call :msg "===== [13/19] Estado x vizinhos: diferenca de CMO e fluxo real em cada divisa ====="
 python com_log.py "%LOG%" estados_vizinhos.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa14
 echo.
-call :msg "===== [14/18] Classificacao do vertimento: CMO ponderado, somas de circuitos e CMO do SIN ====="
+call :msg "===== [14/19] Classificacao do vertimento: CMO ponderado, somas de circuitos e CMO do SIN ====="
 python com_log.py "%LOG%" classificacao_vertimento.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa15
 echo.
-call :msg "===== [15/18] Diagnostico das hidreletricas que mais vertem ====="
+call :msg "===== [15/19] Diagnostico das hidreletricas que mais vertem ====="
 python com_log.py "%LOG%" diagnostico_hidro.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa16
 echo.
-call :msg "===== [16/18] Diagnostico das termicas: geracao x minimo obrigatorio x reserva ====="
+call :msg "===== [16/19] Diagnostico das termicas: geracao x minimo obrigatorio x reserva ====="
 python com_log.py "%LOG%" diagnostico_termicas.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa17
 echo.
-call :msg "===== [17/18] Graficos das tabelas (.csv) ====="
+call :msg "===== [17/19] Graficos das tabelas (.csv) ====="
 python com_log.py "%LOG%" graficos_tabelas.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 :etapa18
 echo.
-call :msg "===== [18/18] Mapas: vertimento por estado, tipo de curtailment e tecnologia ====="
+call :msg "===== [18/19] Mapas: vertimento por estado, tipo de curtailment e tecnologia ====="
 python com_log.py "%LOG%" mapas_vertimento.py "%CASO%" --ano %ANO%
+if errorlevel 1 goto erro
+
+:etapa19
+echo.
+call :msg "===== [19/19] Mapas da rede: barras com vertimento e circuitos mais carregados ====="
+python com_log.py "%LOG%" mapas_rede.py "%CASO%" --ano %ANO%
 if errorlevel 1 goto erro
 
 >> "%LOG%" echo Concluido. Resultados em: %RES%
@@ -233,6 +240,7 @@ echo   diagnostico_hidro\ hidreletricas que mais vertem: turbina livre, CMO, reg
 echo   diagnostico_termicas\ termicas: geracao x minimo obrigatorio x requisito de reserva
 echo   graficos_tabelas\  graficos das tabelas .csv (usinas que mais vertem, CMO por mes e hora...)
 echo   mapas\             mapas do Brasil: vertimento por estado, tipo de curtailment e tecnologia
+echo   mapas_rede\        mapas da rede: barras com vertimento e circuitos mais carregados
 echo   limites_uf.csv     capacidade de exportacao/importacao por estado
 echo.
 pause
