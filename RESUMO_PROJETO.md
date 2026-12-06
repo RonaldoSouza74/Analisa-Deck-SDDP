@@ -267,3 +267,18 @@ ano = 2030; para outro ano, os estágios dependem do início da rodada (rodada i
   os números; `echo texto>> arquivo` com texto terminando em dígito é interpretado como redirecionamento
   (usar `>> arquivo echo texto`).
 - Rodar as etapas em ordem: 3, 4, 8 e 9 usam CSVs criados pelas etapas 1, 6 e 7.
+
+## Variante v16 com GD (06/12/2026)
+Pedido do usuário: voltar à **v16 corrigida** (commit `beaf2f2`, antes das mudanças da v16_1) e gerar um pacote com a
+geração distribuída (MMGD = GD solar, OMGD = outras GD) em **todas** as contas, inclusive no vertimento renovável.
+Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as versões seguintes (v16_1 em diante).
+- Fonte em `variantes/v16_com_GD/scripts` (a `scripts/` principal continua na linha v16_1, sem GD).
+- Chave única em `_base.py`: `INCLUIR_GD = True`; `eh_gd()`, `fora_do_vertimento()`, `TXT_GD`/`TXT_GD_LONGO`
+  (rótulos "com GD"/"sem GD") e `TXT_GD_METODO*` (textos das apresentações). Com `False` volta a ser a v16.
+- Pontos de exclusão trocados: `agrega_saidas_uf.py` (etapa 1, vergnd), `gargalo_cmo.mapear_usinas` (etapas 6, 7,
+  9, 14, exemplo, sensibilidade, diagnóstico hidro), `graficos_uf.vertimento_tecnologia`, `graficos_tabelas`
+  (tecnologia × causa e mensal por tecnologia); cores da GD na `apresentacao.py`; rótulos em todos os gráficos.
+- Pacote: `downloads/v16_com_GD/agregacao_uf_v16_com_GD.zip`, montado por `variantes/monta_pacote_variante.sh`.
+- Teste: caso sintético (2 meses, 2 cenários) a partir dos .hdr do deck antigo; etapas 1 e 6 dão os mesmos números
+  da v16 para as tecnologias centralizadas e hidro, e a GD passa a somar.
+
