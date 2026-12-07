@@ -51,7 +51,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
      de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
      comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
 
-Ele roda as 19 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 20 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -583,6 +583,36 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      circuitos_mapa.csv           circuito, estados, coordenadas das pontas, % das horas no limite,
                                   carregamento máximo e vertimento coincidente
    Opções: --circuitos 30 (quantos circuitos desenhar) e --estados 10 (quantos estados aproximados).
+
+20. rodar_motivo_restricao.bat  -> motivo_restricao.py
+   Motivo da restrição por elemento da rede, no FORMATO DO PAINEL DO ONS ("Acompanhamento das Restrições
+   de Geração Eólica e Fotovoltaica": motivo de restrição por confiabilidade, em MWmed).
+   Diferente das etapas 7 e 12 (vertimento COINCIDENTE, que repete o mesmo vertimento em vários
+   circuitos), aqui cada MWh vertido vai para UM ÚNICO motivo, e os valores podem ser somados.
+   Para cada usina (padrão: eólica e fotovoltaica, com a GD solar; ou todas as renováveis), hora e cenário:
+     razão: confiabilidade elétrica (barra atrás de gargalo pelo CMO, ou estado no lado preso de uma soma
+            no limite), energética (sem gargalo, CMO do SIN até 20 $/MWh) ou restrição operativa (sem
+            gargalo, CMO do SIN acima de 20 $/MWh) - as mesmas da classificação da etapa 14;
+     elemento (só na razão elétrica): o de MAIOR CUSTO entre os que prendem a usina naquela hora:
+            linha/trafo monitorado no limite (>= 99%) com CMO diferente nas pontas, quando a barra da usina
+            está no mesmo preço da ponta mais barata e no mesmo subsistema (custo = diferença de CMO);
+            soma de circuitos no limite, quando o estado da usina está no lado preso (custo = cmgsuc);
+            sem nenhum: "gargalo sem elemento identificado".
+   O log mostra a escala dos dois custos (circuitos e somas). Se forem de ordens de grandeza muito
+   diferentes, use a opção --prioridade circuito (o circuito ganha; a soma só onde nenhum circuito
+   prende) ou --prioridade soma.
+   MWmed = energia vertida no ano ÷ horas do ano (média dos cenários) = GWh x 1000 ÷ 8760.
+   Saídas em resultados_uf\motivo_restricao:
+     motivo_restricao_SIN.png             ranking dos elementos (barras: MWmed e % do vertimento; cor =
+                                          linha, transformador, soma de circuitos ou sem elemento) e, à
+                                          direita, as razões da restrição
+     motivo_restricao_<subsistema>.png    o mesmo só com as usinas de cada subsistema
+     por_estado\motivo_restricao_<UF>.png o mesmo nos 12 estados com mais vertimento
+     motivo_restricao_elementos.csv       MWmed e GWh de cada elemento por grupo (SIN, subsistema, estado)
+     motivo_restricao_razao.csv           MWmed e GWh por razão e grupo
+     motivo_restricao_mensal_SIN.csv      MWmed do SIN por razão, mês a mês
+   Atenção: é a simulação do SDDP (rede e limites do deck do PDE, média dos cenários), não a operação
+   real; o painel do ONS mostra os cortes que aconteceram.
 
 SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
    Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários

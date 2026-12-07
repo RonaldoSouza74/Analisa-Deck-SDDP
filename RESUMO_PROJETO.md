@@ -295,4 +295,14 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   demais estimadas pela média das vizinhas com coordenada (BFS até 6 ligações) ou centro do estado. Mapas SIN,
   SIN hidro e 10 estados; CSVs barras_vertimento_mapa.csv e circuitos_mapa.csv; slide na apresentação.
   Pacote `downloads/v16_2_com_GD/`; o da v16_1_com_GD foi para `downloads/versoes_anteriores/v16_1_com_GD/`.
+- **Etapa 20 (v16_2 com GD, 07/12/2026): `motivo_restricao.py` / `rodar_motivo_restricao.bat`**, no formato do painel do
+  ONS (motivo de restrição por confiabilidade, MWmed). Atribuição EXCLUSIVA por usina, hora e cenário: razão (elétrica =
+  g1 do CMO ou estado no lado preso de soma no limite; energética = resto com CMO do SIN ≤ 20; operativa = resto com CMO
+  alto) e, na elétrica, o elemento de MAIOR CUSTO que prende a usina: linha/trafo monitorado ≥ 99% separando preços, com a
+  barra da usina no mesmo preço (±tol) da ponta barata e no mesmo subsistema (custo = ΔCMO); soma no limite com o estado
+  no lado preso (custo = |cmgsuc| × 1000 se a unidade for k$/MW). Sem elemento → "gargalo sem elemento identificado".
+  Padrão eólica + solar + GD solar (`--tecnologias todas` para todas). Log mostra a escala dos dois custos; `--prioridade
+  circuito|soma` se forem incomparáveis. Saídas SIN, subsistemas, 12 estados + 3 CSVs; slide na apresentação.
+  Também na v16_2: `somas_circuitos.py` com permanência sobre todas as horas (sentido sem limite = 0%), portado também
+  para `scripts/`; `copiar_caso_local.bat` ignora temporários do SDDP e avisa se houver *.wrk na origem.
 

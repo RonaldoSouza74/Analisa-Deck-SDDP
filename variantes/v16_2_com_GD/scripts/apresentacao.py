@@ -622,6 +622,10 @@ def main():
                  notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os quatro tipos da classificação.')
         D.imagem('Mapa: vertimento de cada tipo por estado', 'mapas/mapa_tipo_curtailment_paineis.png', partes=1)
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
+        D.imagem('Motivo da restrição por elemento da rede (formato do painel do ONS)',
+                 'motivo_restricao/motivo_restricao_SIN.png',
+                 notas='Cada MWh vertido tem um único motivo (o elemento no limite de maior custo que prende a usina); '
+                       'os valores em MWmed podem ser somados. Simulação do SDDP, não a operação real.')
         D.imagem('Mapa da rede: onde verte e circuitos mais carregados', 'mapas_rede/mapa_rede_SIN.png',
                  notas='Barras com vertimento (tamanho = GWh; cor = tipo que mais pesou) e os circuitos monitorados mais '
                        'carregados (% das horas no limite). Posições com * são estimadas pelas barras vizinhas na rede.')

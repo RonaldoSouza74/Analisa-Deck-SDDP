@@ -36,13 +36,14 @@ import diagnostico_hidro                                                        
 import diagnostico_termicas                                                       # noqa: E402
 import mapas_vertimento                                                           # noqa: E402
 import mapas_rede                                                                 # noqa: E402
+import motivo_restricao                                                           # noqa: E402
 
 FERRAMENTAS = {m.__name__: m for m in (
     agrega_saidas_uf, limites_uf, graficos_uf, analise_semana_carga, margem_barras,
     gargalo_cmo, gargalo_linhas, relacao_gargalo, gargalo_subsistema, balanco_uf,
     apresentacao, apresentacao_detalhada, exemplo_cmo, barras_uf, baterias, somas_circuitos,
     estados_vizinhos, sensibilidade_cmo, classificacao_vertimento, graficos_tabelas,
-    diagnostico_hidro, diagnostico_termicas, mapas_vertimento, mapas_rede)}
+    diagnostico_hidro, diagnostico_termicas, mapas_vertimento, mapas_rede, motivo_restricao)}
 
 
 class _Tee:
