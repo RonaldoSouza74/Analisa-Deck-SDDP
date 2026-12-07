@@ -21,6 +21,16 @@ if not exist "%ORIG%\vergnd.hdr" (
     pause
     exit /b 1
 )
+if exist "%ORIG%\*.wrk" (
+    echo.
+    echo ATENCAO: a pasta de origem tem arquivos temporarios do SDDP ^(*.wrk^). Isso indica que o SDDP
+    echo pode estar RODANDO nesta pasta agora, gravando os .bin. Copiar agora pode trazer resultados
+    echo incompletos ou misturados. Confirme com quem roda o SDDP antes de continuar.
+    echo.
+    set CONT=
+    set /p CONT=Continuar mesmo assim? ^(S/N^): 
+)
+if exist "%ORIG%\*.wrk" if /i not "%CONT%"=="S" exit /b 1
 echo.
 echo Cole o caminho da pasta de DESTINO no disco local (ex.: C:\Casos\PDE_2036_rede_2026).
 echo Se nao existir, ela sera criada:
@@ -36,8 +46,13 @@ if errorlevel 1 goto sem_espaco
 echo   Espaco suficiente.
 echo.
 echo [1 de 2] Copiando o deck e os .hdr (sem os .bin e sem a pasta resultados_uf)...
-robocopy "%ORIG%" "%DEST%" /E /XF *.bin /XD resultados_uf /MAX:3000000000 /R:2 /W:5 /NP /NFL /NDL
-if errorlevel 8 goto erro
+rem arquivos temporarios do SDDP (*.wrk, *.tmp, format.fmt...) ficam de fora: somem durante a copia
+robocopy "%ORIG%" "%DEST%" /E /XF *.bin *.wrk *.tmp *.fmt *.lck /XD resultados_uf /MAX:3000000000 /R:2 /W:5 /NP /NFL /NDL
+if errorlevel 8 (
+    echo.
+    echo AVISO: alguns arquivos pequenos nao foram copiados ^(mensagens acima^). Sigo para os .bin;
+    echo se faltar algum arquivo do deck, a etapa que precisar dele avisa no rodar_tudo.bat.
+)
 echo.
 echo [2 de 2] Copiando so os .bin usados pelos programas (pode levar algumas horas)...
 robocopy "%ORIG%" "%DEST%" %ARQS% /R:2 /W:5 /NFL /NDL
