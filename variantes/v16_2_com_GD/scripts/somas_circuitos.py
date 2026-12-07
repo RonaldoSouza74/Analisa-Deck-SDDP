@@ -457,6 +457,9 @@ def main():
     with np.errstate(invalid='ignore', divide='ignore'):
         car = np.where(FL >= 0, FL / UBh, FL / LBh) * 100           # % do limite no sentido do fluxo
         car[~np.isfinite(car)] = np.nan
+        # soma com limite num sentido só: hora com o fluxo no sentido SEM limite conta como 0% (não carrega a
+        # restrição). Assim a curva de permanência cobre todas as horas do ano, e não só as do sentido limitado.
+        car[np.isnan(car) & (np.isfinite(UBh) | np.isfinite(LBh))] = 0.0
         perto_sup = FL >= UBh - (1 - frac) * np.abs(UBh)
         perto_inf = FL <= LBh + (1 - frac) * np.abs(LBh)
         acima = (FL > UBh + 0.01 * np.abs(UBh)) | (FL < LBh - 0.01 * np.abs(LBh))
@@ -589,7 +592,7 @@ def main():
                     perm[j], VO[j] if VO is not None else None, VD[j] if VD is not None else None, n_cen, criterio[j],
                     len(membros.get(s['codigo'], [])), horas_mes, pasta_s)
     figura_resumo(a, somas, resumo, VO is not None, n_cen, saida)
-    figura_permanencia(a, somas, perm, saida)
+    figura_permanencia(a, somas, perm, saida, resumo, UB, LB)
     print(f'Gráficos em {pasta_s} e {saida}')
     for r in sorted(resumo, key=lambda r: -(r['pct_horas_no_limite_superior'] + r['pct_horas_no_limite_inferior'])):
         extra = (f', vertimento por gargalo do lado preso com a soma no limite '
@@ -779,7 +782,7 @@ def figura_soma(a, j, s, lado, F, UBh, LBh, nsup, ninf, acima, MES, HD, perm, VO
     else:
         ax5.text(0.5, 0.5, 'soma sem limite no deck', ha='center', va='center', color=TEXTO2, transform=ax5.transAxes)
     ax5.set_xlim(0, 100)
-    ax5.set_xlabel('% do tempo em que o carregamento é maior ou igual ao valor')
+    ax5.set_xlabel('% do tempo (todas as horas do ano) em que o carregamento é maior ou igual ao valor')
     ax5.set_ylabel('% do limite')
     ax5.set_title('Permanência do carregamento (fluxo ÷ limite do sentido do fluxo, hora a hora)', loc='left',
                   fontsize=10)
@@ -796,8 +799,8 @@ def figura_soma(a, j, s, lado, F, UBh, LBh, nsup, ninf, acima, MES, HD, perm, VO
     fig.text(0.01, 0.968, sub, fontsize=9.5, color=TEXTO2)
     fig.text(0.01, 0.004, f'{n_cen} cenários. Fluxo positivo = sentido origem → destino da soma. No limite = '
              f'{criterio}; "acima do limite" = fluxo mais de 1% além do limite sem a restrição ativa (contado à '
-             f'parte). Vertimento: renovável {TXT_GD} + hidro turbinável, por gargalo (etapa 6); coincidência, não '
-             'divisão exclusiva.', fontsize=7.5, color=TEXTO2, wrap=True)
+             f'parte). Carregamento: horas com o fluxo no sentido sem limite contam como 0%. Vertimento: renovável '
+             f'{TXT_GD} + hidro turbinável, por gargalo (etapa 6); coincidência, não divisão exclusiva.', fontsize=7.5, color=TEXTO2, wrap=True)
     fig.subplots_adjust(left=0.06, right=0.82, top=0.945, bottom=0.05)
     fig.savefig(os.path.join(pasta, nome_arq(s) + '.png'), dpi=110)
     plt.close(fig)
@@ -855,7 +858,7 @@ def figura_resumo(a, somas, resumo, com_vert, n_cen, saida):
     plt.close(fig)
 
 
-def figura_permanencia(a, somas, perm, saida):
+def figura_permanencia(a, somas, perm, saida, resumo=None, UB=None, LB=None):
     """Curvas de permanência do carregamento das somas com limite (uma por painel, mesma escala até 150%;
     o máximo de cada soma vai escrito no painel)."""
     com = [j for j in range(len(somas)) if np.isfinite(perm[j][1]).any()]
@@ -880,6 +883,15 @@ def figura_permanencia(a, somas, perm, saida):
         ax.set_ylim(0, YMAX * 1.04)
         mx = np.nanmax(fC)
         ax.text(99, YMAX * 0.97, f'máx. {mx:.0f}%', ha='right', va='top', fontsize=8, color=TEXTO2)
+        if UB is not None:
+            tem_s, tem_i = np.isfinite(UB[..., j]).any(), np.isfinite(LB[..., j]).any()
+            sentido = ('limite nos 2 sentidos' if tem_s and tem_i else
+                       'limite só no sentido origem → destino' if tem_s else 'limite só no sentido destino → origem')
+            r = resumo[j]
+            info = (f'{sentido}\nno limite {r["pct_horas_no_limite_superior"] + r["pct_horas_no_limite_inferior"]:.1f}% '
+                    f'do ano · acima do limite {r["pct_horas_fluxo_acima_do_limite"]:.1f}%').replace('.', ',')
+            ax.text(99, YMAX * 0.80, info, ha='right', va='top', fontsize=7, color=TEXTO2, zorder=5,
+                    bbox=dict(boxstyle='round,pad=0.2', fc='white', ec='none', alpha=0.85))
         ax.set_xlim(0, 100)
         ax.grid(axis='y', color=GRADE, linewidth=0.6)
         ax.set_axisbelow(True)
@@ -890,12 +902,15 @@ def figura_permanencia(a, somas, perm, saida):
             ax.tick_params(labelbottom=True)
     fig.suptitle(f'Permanência do carregamento das somas de circuitos (fluxo ÷ limite do sentido do fluxo), {a.ano}',
                  x=0.01, ha='left', fontsize=13, fontweight='bold')
-    nota = ('Cada curva: todas as horas x cenários do ano, do maior para o menor carregamento. Tracejado = 100% '
-            f'(no limite). Eixo cortado em {YMAX}%: o máximo de cada soma está escrito no painel.')
+    nota = ('Cada curva: todas as horas x cenários do ano, do maior para o menor carregamento (fluxo ÷ limite do '
+            'sentido do fluxo).\nNas somas com limite num sentido só, as horas com o fluxo no outro sentido contam como 0%. '
+            f'Tracejado = 100% (no limite). Eixo cortado em {YMAX}%: o máximo de cada soma está escrito no painel.\n'
+            '"No limite" = restrição ativa no SDDP (cmgsuc); "acima do limite" = fluxo mais de 1% além do limite sem a '
+            'restrição ativa (o SDDP não impôs o limite nessa hora).')
     if sem:
         nota += f'\nSomas sem limite no deck (só fluxo, ver por_soma): {", ".join(sem)}.'
     fig.text(0.01, 0.005, nota, fontsize=8, color=TEXTO2)
-    fig.tight_layout(rect=(0, 0.02, 1, 0.96))
+    fig.tight_layout(rect=(0, 0.045, 1, 0.96))
     fig.savefig(os.path.join(saida, 'permanencia_somas.png'), dpi=120)
     plt.close(fig)
 

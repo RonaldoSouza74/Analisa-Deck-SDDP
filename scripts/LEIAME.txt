@@ -383,6 +383,9 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
                                  permanência do fluxo e do carregamento
      resumo_somas.png            % das horas no limite e vertimento coincidente de cada soma
      permanencia_somas.png       permanência do carregamento de todas as somas, lado a lado
+                                 (todas as horas do ano; nas somas com limite num sentido só, como
+                                 AC/RO<-SE, as horas com o fluxo no outro sentido contam como 0%; cada
+                                 painel diz o sentido do limite e a % do ano no limite e acima dele)
    Opção --circuitos (o .bat pergunta): lê também acline_flow e transformer_flow (vários GB) e
    confere se coeficiente x fluxo de cada circuito soma o sumcir (conferencia_somas.csv) e o
    carregamento de cada circuito com a soma no limite (membros_somas.csv). Demora bem mais.
