@@ -25,6 +25,7 @@ BINS = ['gergnd.bin', 'vergnd.bin', 'businj.bin', 'bus_inj.bin', 'cmgbus.bin', '
         'batstgi.bin', 'bus_losses.bin', 'pothid.bin', 'qturbi.bin', 'qverti.bin']
 MEMORIA = 'copiados_winscp.txt'
 GB = 1024 ** 3
+HORA = {}              # data de modificação de cada .bin na origem (só com origem numa pasta do Windows)
 
 
 def tamanhos_no_servidor(xml):
@@ -47,6 +48,7 @@ def tamanhos_na_pasta(pasta):
         f = os.path.join(pasta, b)
         if os.path.isfile(f):
             out[b] = os.path.getsize(f)
+            HORA[b] = os.path.getmtime(f)
     return out
 
 
@@ -61,12 +63,29 @@ def memoria(destino):
     return feitos
 
 
-def ja_copiado(nome, tam, destino, feitos):
-    if feitos.get(nome) == tam:
-        return True
+def completo_no_destino(nome, tam, destino):
+    """O arquivo do destino está inteiro? Mesmo tamanho e, com origem no Windows, a mesma data de modificação.
+    (O robocopy grava a data 01/01/1980 enquanto copia e só põe a data certa no fim; o WinSCP usa um
+    .filepart enquanto copia. Assim um arquivo interrompido nunca passa por inteiro.) Um arquivo do
+    OneDrive com "Liberar espaço" continua com o tamanho e a data certos, só que na nuvem."""
     loc = os.path.join(destino, nome)
-    # arquivo do OneDrive com "Liberar espaço" continua com o tamanho certo, só que na nuvem
-    return os.path.exists(loc) and os.path.getsize(loc) == tam
+    if not (os.path.exists(loc) and os.path.getsize(loc) == tam):
+        return False
+    return nome not in HORA or abs(os.path.getmtime(loc) - HORA[nome]) <= 2
+
+
+def ja_copiado(nome, tam, destino, feitos):
+    return feitos.get(nome) == tam or completo_no_destino(nome, tam, destino)
+
+
+def ja_ocupado(nome, destino):
+    """Bytes que uma cópia interrompida deste arquivo já ocupa no destino (o arquivo ou o .filepart)."""
+    t = 0
+    for f in (nome, nome + '.filepart'):
+        loc = os.path.join(destino, f)
+        if os.path.exists(loc):
+            t += os.path.getsize(loc)
+    return t
 
 
 def main():
@@ -80,8 +99,7 @@ def main():
     if modo == 'registrar':
         with open(os.path.join(destino, MEMORIA), 'a', encoding='utf-8') as f:
             for b in lista:
-                loc = os.path.join(destino, b)
-                if feitos.get(b) != tam[b] and os.path.exists(loc) and os.path.getsize(loc) == tam[b]:
+                if feitos.get(b) != tam[b] and completo_no_destino(b, tam[b], destino):
                     f.write(f'{b};{tam[b]}\n')
                     feitos[b] = tam[b]
         faltam = [b for b in lista if not ja_copiado(b, tam[b], destino, feitos)]
@@ -98,10 +116,12 @@ def main():
         print('Todos os .bin do caso já foram copiados por inteiro.')
         sys.exit(4)
     agora, resto = [], livre
-    for b in faltam:
-        if tam[b] <= resto:
+    retomar = [b for b in faltam if ja_ocupado(b, destino) > 0]
+    for b in retomar + [b for b in faltam if b not in retomar]:      # o interrompido vem primeiro
+        precisa = max(tam[b] - ja_ocupado(b, destino), 0)            # o pedaço já copiado já ocupa espaço
+        if precisa <= resto:
             agora.append(b)
-            resto -= tam[b]
+            resto -= precisa
     br = lambda x: f'{x / GB:,.1f}'.replace(',', 'X').replace('.', ',').replace('X', '.')  # noqa: E731
     print(f'Espaço livre no destino (descontada a folga): {br(max(livre, 0))} GB')
     print(f'Já copiados: {len(lista) - len(faltam)} arquivos. Faltam {len(faltam)} ({br(sum(tam[b] for b in faltam))} GB).')
@@ -109,6 +129,8 @@ def main():
         maior = min(tam[b] for b in faltam)
         print(f'Nenhum arquivo que falta cabe agora (o menor tem {br(maior)} GB).')
         sys.exit(3)
+    if retomar:
+        print(f'Cópia interrompida antes, retomada agora: {", ".join(retomar)}')
     print(f'Nesta rodada: {len(agora)} arquivos ({br(sum(tam[b] for b in agora))} GB): {", ".join(agora)}')
     with open(saida, 'w', encoding='utf-8') as f:
         f.write((' '.join(agora) if pasta else ';'.join(agora)) + '\n')

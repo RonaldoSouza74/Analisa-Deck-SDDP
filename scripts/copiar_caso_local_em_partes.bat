@@ -9,7 +9,8 @@ rem   3. clique com o botao direito na pasta de destino -> "Liberar espaco";
 rem   4. rode este .bat de novo: ele pula o que ja foi copiado e copia a proxima parte;
 rem   5. repita ate ele dizer que tudo foi copiado.
 rem No outro computador: copie a pasta do OneDrive para um disco local e rode o rodar_tudo.bat de la.
-rem A memoria do que ja foi copiado fica em <destino>\copiados_winscp.txt.
+rem A memoria do que ja foi copiado fica em <destino>\copiados_winscp.txt. Se a copia for interrompida
+rem (ex.: falta de energia), rode de novo com as mesmas respostas: ele continua o arquivo de onde parou.
 rem Precisa do Python (python copiar_partes.py). Deixe este arquivo na pasta dos scripts e de dois cliques nele.
 
 cd /d "%~dp0"
@@ -68,7 +69,9 @@ if errorlevel 8 (
 )
 echo.
 echo [2 de 2] Copiando os .bin desta parte (pode levar horas): %ARQS%
-robocopy "%ORIG%" "%DEST%" %ARQS% /R:2 /W:5 /NFL /NDL
+rem /Z = modo reiniciavel: se a copia for interrompida (ex.: falta de energia), continua o arquivo de
+rem onde parou em vez de recomeca-lo
+robocopy "%ORIG%" "%DEST%" %ARQS% /Z /R:2 /W:5 /NFL /NDL
 set RC=%errorlevel%
 python copiar_partes.py registrar "%ORIG%" "%DEST%"
 if %RC% GEQ 8 (
