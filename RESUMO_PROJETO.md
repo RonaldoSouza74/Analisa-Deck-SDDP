@@ -305,4 +305,15 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   circuito|soma` se forem incomparáveis. Saídas SIN, subsistemas, 12 estados + 3 CSVs; slide na apresentação.
   Também na v16_2: `somas_circuitos.py` com permanência sobre todas as horas (sentido sem limite = 0%), portado também
   para `scripts/`; `copiar_caso_local.bat` ignora temporários do SDDP e avisa se houver *.wrk na origem.
+- **Conferência automática (08/12/2026): `conferencia.py` / `rodar_conferencia.bat`**, última etapa do `rodar_tudo`
+  (21 na v16_2 com GD; 19 na linha sem GD). Compara totais calculados por caminhos diferentes (etapa 1 estados/subsistemas
+  = SIN, mensal = horário; recálculo do SIN e do estado que mais verteu relendo um mês do vergnd.bin; etapa 1 x 6 total
+  e por tecnologia; etapa 6 x 14 gargalo pelo CMO; etapa 14 partes = total, estados + sem estado = SIN; etapa 9; balanço
+  x etapa 6; mapas; etapa 20 x 1 e x 14). OK ≤ 0,5% ou 0,5 GWh; ATENÇÃO ≤ 2%; FALHOU > 2%. Saída
+  `resultados_uf\conferencia\conferencia.txt/.csv`. No caso sintético: 40 OK (ATENÇÃO só nas horas, caso de 2 meses).
+  Pedido após o usuário perder confiança por eu ter afirmado sem checar que o robocopy marca 1980 nos arquivos em cópia
+  (não marca: o arquivo em cópia mostra a hora atual; completo = mesma data do original).
+- Cópia em partes: `copiar_caso_local_em_partes.bat` (robocopy /Z) e `copiar_caso_winscp_em_partes.bat`, com
+  `copiar_partes.py` (memória em `copiados_winscp.txt`; completo = mesmo tamanho e mesma data da origem). O usuário segue
+  com a primeira versão (sem /Z, só tamanho): em queda de energia, apagar o .bin com data diferente da origem e rodar de novo.
 

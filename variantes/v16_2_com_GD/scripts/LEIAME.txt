@@ -51,7 +51,7 @@ Dê dois cliques em  rodar_tudo.bat  e responda:
      de energia, erro), veja no log_rodar_tudo.txt a última etapa que terminou com "fim (ok" e
      comece na seguinte: as anteriores não são refeitas. A etapa em que parou deve ser refeita.
 
-Ele roda as 20 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
+Ele roda as 21 etapas abaixo, em ordem, e grava tudo em  <pasta do caso>\resultados_uf.
 Tudo o que aparece na janela fica gravado em  <pasta do caso>\resultados_uf\log_rodar_tudo.txt
 (cada rodada é acrescentada no fim do arquivo, com data e hora). Envie esse arquivo em caso de dúvida.
 Leva alguns minutos (a etapa 1 lê os .bin de vários GB).
@@ -613,6 +613,18 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
      motivo_restricao_mensal_SIN.csv      MWmed do SIN por razão, mês a mês
    Atenção: é a simulação do SDDP (rede e limites do deck do PDE, média dos cenários), não a operação
    real; o painel do ONS mostra os cortes que aconteceram.
+
+21. rodar_conferencia.bat  -> conferencia.py
+   CONFERÊNCIA AUTOMÁTICA dos resultados. Compara números que as etapas calculam por caminhos
+   diferentes e que, se tudo estiver certo, têm que bater; e relê o vergnd.bin do SDDP de um mês e um
+   cenário para conferir a etapa 1 hora a hora. Cada verificação sai como OK (diferença até 0,5% ou
+   0,5 GWh), ATENÇÃO (0,5% a 2%), FALHOU (acima de 2%) ou NÃO CONFERIDO (a etapa não rodou).
+   Confere: etapa 1 (estados = SIN, subsistemas = SIN, mensal = horário, horas e cenários do ano),
+   etapa 1 x .bin, etapa 1 x etapa 6 (total e por tecnologia), etapa 6 x etapa 14 (gargalo pelo CMO),
+   etapa 14 (partes = total, estados e subsistemas = SIN, usinas = SIN), etapa 9, balanço do SIN
+   (etapa 10), mapas (etapa 18) e motivo da restrição (etapa 20).
+   Saídas em resultados_uf\conferencia: conferencia.txt (relatório para ler) e conferencia.csv.
+   Leva poucos minutos (só lê CSVs e um mês do vergnd.bin).
 
 SENSIBILIDADE DO CMO: rodar_sensibilidade_cmo.bat  -> sensibilidade_cmo.py
    Análise à parte (não está no rodar_tudo.bat e NÃO altera a etapa 6). Lê de novo o cmgbus (vários
