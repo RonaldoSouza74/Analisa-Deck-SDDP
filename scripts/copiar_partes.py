@@ -5,9 +5,12 @@ foi copiado (usado pelo copiar_caso_winscp_em_partes.bat).
 que cabe, o OneDrive envia para a nuvem, você usa "Liberar espaço" e roda de novo para copiar o resto.
 A memória fica em <destino>\\copiados_winscp.txt (nome e tamanho de cada .bin já copiado por inteiro).
 
-Uso (pelo .bat):
-  python copiar_partes.py planejar  <lista.xml do WinSCP> <destino> <folga_GB> <arquivo_saida>
-  python copiar_partes.py registrar <lista.xml do WinSCP> <destino>
+Uso (pelos .bat):
+  python copiar_partes.py planejar  <origem> <destino> <folga_GB> <arquivo_saida>
+  python copiar_partes.py registrar <origem> <destino>
+<origem> = a lista .xml gravada pelo WinSCP (copiar_caso_winscp_em_partes.bat) ou uma pasta do Windows
+(copiar_caso_local_em_partes.bat). Com a pasta, a seleção sai separada por espaços (para o robocopy);
+com o .xml, separada por ";" (máscara do WinSCP).
 Códigos de saída do "planejar": 0 = há arquivos para copiar agora (máscara no arquivo de saída);
 3 = falta copiar, mas nada cabe no espaço livre agora; 4 = tudo já copiado.
 """
@@ -37,6 +40,16 @@ def tamanhos_no_servidor(xml):
     return out
 
 
+def tamanhos_na_pasta(pasta):
+    """{nome: bytes} dos .bin da lista que existem numa pasta do Windows (ex.: \\\\servidor\\caso)."""
+    out = {}
+    for b in BINS:
+        f = os.path.join(pasta, b)
+        if os.path.isfile(f):
+            out[b] = os.path.getsize(f)
+    return out
+
+
 def memoria(destino):
     arq = os.path.join(destino, MEMORIA)
     feitos = {}
@@ -57,10 +70,11 @@ def ja_copiado(nome, tam, destino, feitos):
 
 
 def main():
-    modo, xml, destino = sys.argv[1], sys.argv[2], sys.argv[3]
-    tam = tamanhos_no_servidor(xml)
+    modo, origem, destino = sys.argv[1], sys.argv[2].strip().strip('"'), sys.argv[3].strip().strip('"')
+    pasta = os.path.isdir(origem)
+    tam = tamanhos_na_pasta(origem) if pasta else tamanhos_no_servidor(origem)
     if not tam:
-        sys.exit('ERRO: não consegui ler a lista de arquivos do servidor (confira a pasta no servidor).')
+        sys.exit('ERRO: não achei os .bin do caso na origem (confira o caminho da pasta do caso).')
     feitos = memoria(destino)
     lista = [b for b in BINS if b in tam]
     if modo == 'registrar':
@@ -97,7 +111,7 @@ def main():
         sys.exit(3)
     print(f'Nesta rodada: {len(agora)} arquivos ({br(sum(tam[b] for b in agora))} GB): {", ".join(agora)}')
     with open(saida, 'w', encoding='utf-8') as f:
-        f.write(';'.join(agora) + '\n')
+        f.write((' '.join(agora) if pasta else ';'.join(agora)) + '\n')
     sys.exit(0)
 
 
