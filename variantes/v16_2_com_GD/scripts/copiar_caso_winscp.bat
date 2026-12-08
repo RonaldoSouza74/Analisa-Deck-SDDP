@@ -74,6 +74,10 @@ set SCR=%TEMP%\copiar_caso_winscp_%RANDOM%.txt
 >> "%SCR%" echo exit
 
 echo.
+echo ATENCAO: na primeira vez, o WinSCP pode perguntar se confia na chave do servidor ^("host key"^)
+echo ^(Continue connecting to an unknown server...^). Se o servidor for o que voce usa sempre, responda Y
+echo ^(Yes^) e tecle Enter. Depois ele pede a sua senha ^(os caracteres nao aparecem ao digitar^).
+echo.
 "%WINSCP%" %WOPC% /script="%SCR%" /log="%DEST%\copiar_caso_winscp.log"
 set COD=%errorlevel%
 del "%SCR%" 2> nul
