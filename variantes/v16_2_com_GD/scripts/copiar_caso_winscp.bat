@@ -9,15 +9,32 @@ rem Deixe este arquivo na pasta dos scripts e de dois cliques nele.
 
 cd /d "%~dp0"
 set WINSCP=
-if exist "%ProgramFiles(x86)%\WinSCP\WinSCP.com" set WINSCP=%ProgramFiles(x86)%\WinSCP\WinSCP.com
-if exist "%ProgramFiles%\WinSCP\WinSCP.com" set WINSCP=%ProgramFiles%\WinSCP\WinSCP.com
-if exist "%LOCALAPPDATA%\Programs\WinSCP\WinSCP.com" set WINSCP=%LOCALAPPDATA%\Programs\WinSCP\WinSCP.com
+set WOPC=
+rem 1) instalacoes comuns
+for %%D in ("%ProgramFiles(x86)%\WinSCP" "%ProgramFiles%\WinSCP" "%LOCALAPPDATA%\Programs\WinSCP" "%USERPROFILE%\Desktop\WinSCP" "%USERPROFILE%\Downloads\WinSCP") do if exist "%%~D\WinSCP.com" set WINSCP=%%~D\WinSCP.com
+if defined WINSCP goto achou_winscp
+rem 2) no PATH
+for /f "delims=" %%F in ('where WinSCP.com 2^>nul') do if not defined WINSCP set WINSCP=%%F
+if defined WINSCP goto achou_winscp
+rem 3) pelo registro do Windows (onde o WinSCP foi instalado)
+for %%K in (HKCU HKLM) do for /f "tokens=2,*" %%A in ('reg query "%%K\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\WinSCP.exe" /ve 2^>nul ^| find "REG_"') do if not defined WINSCP set WEXE=%%~B
+if defined WEXE for %%F in ("%WEXE%") do if exist "%%~dpFWinSCP.com" set WINSCP=%%~dpFWinSCP.com
+if defined WINSCP goto achou_winscp
+for /f "tokens=2,*" %%A in ('reg query "HKCU\SOFTWARE\Martin Prikryl\WinSCP 2\Configuration\Interface" /v "ExecutablePath" 2^>nul ^| find "REG_"') do set WEXE=%%~B
+if defined WEXE for %%F in ("%WEXE%") do if exist "%%~dpFWinSCP.com" set WINSCP=%%~dpFWinSCP.com
 if defined WINSCP goto achou_winscp
 echo.
-echo Nao achei o WinSCP.com. Cole o caminho completo dele (na pasta onde o WinSCP esta instalado,
-echo ex.: C:\Users\seu.usuario\AppData\Local\Programs\WinSCP\WinSCP.com) e tecle Enter:
-set /p WINSCP=WinSCP.com: 
+echo Nao achei o WinSCP sozinho. Para achar o caminho:
+echo   1. clique com o botao direito no atalho do WinSCP ^(menu Iniciar ou area de trabalho^);
+echo   2. escolha "Abrir local do arquivo" ^(se abrir a pasta do atalho, repita no atalho que aparecer^);
+echo   3. copie o endereco da pasta que abrir ^(barra de endereco do Explorador^).
+echo Cole aqui o caminho da PASTA do WinSCP, ou do WinSCP.com ou do WinSCP.exe, e tecle Enter:
+set /p WINSCP=WinSCP: 
 set WINSCP=%WINSCP:"=%
+if exist "%WINSCP%\WinSCP.com" set WINSCP=%WINSCP%\WinSCP.com
+if exist "%WINSCP%\WinSCP.exe" if not exist "%WINSCP%\WinSCP.com" set WINSCP=%WINSCP%\WinSCP.exe
+for %%F in ("%WINSCP%") do if /i "%%~xF"==".exe" if exist "%%~dpFWinSCP.com" set WINSCP=%%~dpFWinSCP.com
+for %%F in ("%WINSCP%") do if /i "%%~xF"==".exe" set WOPC=/console
 if not exist "%WINSCP%" (
     echo ERRO: nao achei %WINSCP%
     pause
@@ -57,7 +74,7 @@ set SCR=%TEMP%\copiar_caso_winscp_%RANDOM%.txt
 >> "%SCR%" echo exit
 
 echo.
-"%WINSCP%" /script="%SCR%" /log="%DEST%\copiar_caso_winscp.log"
+"%WINSCP%" %WOPC% /script="%SCR%" /log="%DEST%\copiar_caso_winscp.log"
 set COD=%errorlevel%
 del "%SCR%" 2> nul
 echo.
