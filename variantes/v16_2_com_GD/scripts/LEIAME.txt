@@ -707,6 +707,13 @@ EXEMPLO COM DADOS REAIS: rodar_exemplo_cmo.bat  -> exemplo_cmo.py
    Saída em resultados_uf\gargalo_subsistema: exemplo_cmo_<SUB>_<hora>h_<fonte>.txt (as contas)
    e .csv (todos os momentos). Lê o cmgbus e o vergnd/envetu: leva alguns minutos.
 
+CÓPIA DE UM CASO QUE ESTÁ NUM SERVIDOR ACESSADO PELO WinSCP: copiar_caso_winscp.bat
+   O copiar_caso_local.bat só entende caminhos do Windows (C:\..., X:\..., \\servidor\pasta). Para um caso
+   num servidor que você abre pelo WinSCP (SFTP/SCP), use o copiar_caso_winscp.bat: ele usa o WinSCP.com
+   (vem com o WinSCP) e uma SESSÃO SALVA no WinSCP, e copia só o deck (.dat), os .hdr e os .bin que os
+   programas usam. Pergunta o nome da sessão, a pasta no servidor (com barras /, como aparece no WinSCP)
+   e a pasta de destino no Windows. Se parar, rode de novo: continua de onde parou.
+
 TABELAS DE ESTADO PARA OUTRO DECK: rodar_tabelas_uf.bat  -> barras_uf.py
    Use quando trocar de deck (barras ou usinas novas). Pergunta a pasta do deck e refaz, nesta
    pasta, de uma vez: barras_uf.csv, usinas_renovaveis_uf.csv, conexoes_usinas_uf.csv (renováveis,
