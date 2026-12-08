@@ -714,6 +714,14 @@ CÓPIA DE UM CASO QUE ESTÁ NUM SERVIDOR ACESSADO PELO WinSCP: copiar_caso_winsc
    programas usam. Pergunta o nome da sessão, a pasta no servidor (com barras /, como aparece no WinSCP)
    e a pasta de destino no Windows. Se parar, rode de novo: continua de onde parou.
 
+CÓPIA EM PARTES (ex.: para levar o caso pelo OneDrive até outro computador): copiar_caso_winscp_em_partes.bat
+   Quando o destino não tem espaço para o caso inteiro, copia do servidor (WinSCP) só os .bin que CABEM
+   no espaço livre (menos uma folga) e guarda em <destino>\copiados_winscp.txt o que já foi copiado.
+   Com o OneDrive: espere ele terminar de enviar, use "Liberar espaço" na pasta (botão direito) e rode
+   de novo: ele pula o que já foi e copia a próxima parte, até dizer que tudo foi copiado. No outro
+   computador, copie a pasta para um disco local e rode de lá (não rode direto da pasta do OneDrive).
+   Conecta duas vezes por rodada (lista e cópia): responda logo à chave do servidor (Y) e à senha.
+
 TABELAS DE ESTADO PARA OUTRO DECK: rodar_tabelas_uf.bat  -> barras_uf.py
    Use quando trocar de deck (barras ou usinas novas). Pergunta a pasta do deck e refaz, nesta
    pasta, de uma vez: barras_uf.csv, usinas_renovaveis_uf.csv, conexoes_usinas_uf.csv (renováveis,

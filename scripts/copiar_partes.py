@@ -1,0 +1,105 @@
+"""Planeja a cópia de um caso SDDP em partes, do tamanho do espaço livre no destino, e lembra o que já
+foi copiado (usado pelo copiar_caso_winscp_em_partes.bat).
+
+Útil quando o destino não tem espaço para o caso inteiro, por exemplo uma pasta do OneDrive: copia o
+que cabe, o OneDrive envia para a nuvem, você usa "Liberar espaço" e roda de novo para copiar o resto.
+A memória fica em <destino>\\copiados_winscp.txt (nome e tamanho de cada .bin já copiado por inteiro).
+
+Uso (pelo .bat):
+  python copiar_partes.py planejar  <lista.xml do WinSCP> <destino> <folga_GB> <arquivo_saida>
+  python copiar_partes.py registrar <lista.xml do WinSCP> <destino>
+Códigos de saída do "planejar": 0 = há arquivos para copiar agora (máscara no arquivo de saída);
+3 = falta copiar, mas nada cabe no espaço livre agora; 4 = tudo já copiado.
+"""
+import os
+import shutil
+import sys
+import xml.etree.ElementTree as ET
+
+BINS = ['gergnd.bin', 'vergnd.bin', 'businj.bin', 'bus_inj.bin', 'cmgbus.bin', 'acline_flow.bin',
+        'transformer_flow.bin', 'interc.bin', 'envetu.bin', 'gerhid.bin', 'gerter.bin', 'demxba.bin', 'cmgsuc.bin',
+        'cmglnk.bin', 'sumcir.bin', 'lscsup.bin', 'lscinf.bin', 'dclink.bin', 'gerbat.bin', 'batstg.bin',
+        'batstgi.bin', 'bus_losses.bin', 'pothid.bin', 'qturbi.bin', 'qverti.bin']
+MEMORIA = 'copiados_winscp.txt'
+GB = 1024 ** 3
+
+
+def tamanhos_no_servidor(xml):
+    """{nome: bytes} dos arquivos da listagem (ls) gravada pelo WinSCP com /xmllog."""
+    raiz = ET.parse(xml).getroot()
+    out = {}
+    for el in raiz.iter():
+        if el.tag.split('}')[-1] != 'file':
+            continue
+        campos = {c.tag.split('}')[-1]: c.get('value') for c in el}
+        if campos.get('filename') and campos.get('size') and campos.get('type', '-') == '-':
+            out[campos['filename']] = int(campos['size'])
+    return out
+
+
+def memoria(destino):
+    arq = os.path.join(destino, MEMORIA)
+    feitos = {}
+    if os.path.exists(arq):
+        for ln in open(arq, encoding='utf-8'):
+            p = ln.strip().split(';')
+            if len(p) >= 2 and p[1].isdigit():
+                feitos[p[0]] = int(p[1])
+    return feitos
+
+
+def ja_copiado(nome, tam, destino, feitos):
+    if feitos.get(nome) == tam:
+        return True
+    loc = os.path.join(destino, nome)
+    # arquivo do OneDrive com "Liberar espaço" continua com o tamanho certo, só que na nuvem
+    return os.path.exists(loc) and os.path.getsize(loc) == tam
+
+
+def main():
+    modo, xml, destino = sys.argv[1], sys.argv[2], sys.argv[3]
+    tam = tamanhos_no_servidor(xml)
+    if not tam:
+        sys.exit('ERRO: não consegui ler a lista de arquivos do servidor (confira a pasta no servidor).')
+    feitos = memoria(destino)
+    lista = [b for b in BINS if b in tam]
+    if modo == 'registrar':
+        with open(os.path.join(destino, MEMORIA), 'a', encoding='utf-8') as f:
+            for b in lista:
+                loc = os.path.join(destino, b)
+                if feitos.get(b) != tam[b] and os.path.exists(loc) and os.path.getsize(loc) == tam[b]:
+                    f.write(f'{b};{tam[b]}\n')
+                    feitos[b] = tam[b]
+        faltam = [b for b in lista if not ja_copiado(b, tam[b], destino, feitos)]
+        print(f'\nCopiados por inteiro: {len(lista) - len(faltam)} de {len(lista)} arquivos .bin.')
+        if faltam:
+            gb = f'{sum(tam[b] for b in faltam) / GB:,.1f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+            print(f'Faltam {len(faltam)} ({gb} GB): {", ".join(faltam)}')
+        return
+    folga = float(sys.argv[4]) * GB
+    saida = sys.argv[5]
+    livre = shutil.disk_usage(destino).free - folga
+    faltam = [b for b in lista if not ja_copiado(b, tam[b], destino, feitos)]
+    if not faltam:
+        print('Todos os .bin do caso já foram copiados por inteiro.')
+        sys.exit(4)
+    agora, resto = [], livre
+    for b in faltam:
+        if tam[b] <= resto:
+            agora.append(b)
+            resto -= tam[b]
+    br = lambda x: f'{x / GB:,.1f}'.replace(',', 'X').replace('.', ',').replace('X', '.')  # noqa: E731
+    print(f'Espaço livre no destino (descontada a folga): {br(max(livre, 0))} GB')
+    print(f'Já copiados: {len(lista) - len(faltam)} arquivos. Faltam {len(faltam)} ({br(sum(tam[b] for b in faltam))} GB).')
+    if not agora:
+        maior = min(tam[b] for b in faltam)
+        print(f'Nenhum arquivo que falta cabe agora (o menor tem {br(maior)} GB).')
+        sys.exit(3)
+    print(f'Nesta rodada: {len(agora)} arquivos ({br(sum(tam[b] for b in agora))} GB): {", ".join(agora)}')
+    with open(saida, 'w', encoding='utf-8') as f:
+        f.write(';'.join(agora) + '\n')
+    sys.exit(0)
+
+
+if __name__ == '__main__':
+    main()
