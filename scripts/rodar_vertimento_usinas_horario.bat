@@ -9,6 +9,8 @@ rem Deixe este arquivo na mesma pasta dos scripts .py e das tabelas .csv e de do
 
 cd /d "%~dp0"
 echo.
+echo ===== VERSAO SEM GD: a MMGD/OMGD fica FORA do vertimento (para incluir, use o pacote COM GD) =====
+echo.
 echo Cole o caminho da pasta do caso SDDP (com o vergnd.hdr/.bin) e tecle Enter:
 set CASO=
 set /p CASO=Pasta do caso: 

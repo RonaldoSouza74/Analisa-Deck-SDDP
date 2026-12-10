@@ -191,6 +191,8 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None, cenario
         usar = [not (t in ('GD Solar', 'Outras GD') or n.strip().upper().startswith(('MMGD', 'OMGD')))
                 for n, t in zip(nomes, tec_ag)]
         print(f'  [{var}] {usar.count(False)} usinas de geração distribuída (MMGD/OMGD) fora do vertimento')
+        print(f'  [{var}] ATENÇÃO: este é o programa da versão SEM GD. Para incluir a MMGD/OMGD, use o '
+              f'agrega_saidas_uf.py do pacote COM GD (agregacao_uf_v16_2_com_GD.zip).')
 
     ufs = sorted(set(uf_ag))                          # todos os estados (com zero onde só havia GD)
     M_uf = np.zeros((n_ag, len(ufs)))
