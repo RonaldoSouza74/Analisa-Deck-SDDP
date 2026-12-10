@@ -72,6 +72,13 @@ ETAPAS SEPARADAS (se quiser rodar só uma)
    Lê os .hdr/.bin do SDDP e soma por estado. O vertimento (vergnd) é somado COM a geração
    distribuída (usinas MMGD/OMGD); a geração (gergnd) também inclui a GD. Gera em <caso>\resultados_uf:
      <var>_uf_horario.csv     mês x cenário x hora, uma coluna por estado (formato do SDDP)
+     vergnd_usina_horario.csv  vertimento de CADA USINA RENOVÁVEL HORA A HORA (MW, média dos cenários):
+                               colunas estagio, ano, mes, dia, hora (1 a 24) e uma coluna por usina, com
+                               a barra no nome: "EOLRN031759 (barra 12345 MVERDE-RN500)"
+     vergnd_barra_horario.csv  o mesmo somado por BARRA (uma coluna por barra: código, nome e estado)
+     vergnd_usinas_barras.csv  usina, tecnologia, estado, subsistema, código e nome da barra e total (MWh)
+                               (para gerar só esses três num caso já rodado, ou para um cenário só em vez da
+                               média: rodar_vertimento_usinas_horario.bat)
      <var>_subsistema_horario.csv  o mesmo, uma coluna por subsistema (usado no balanço por
                               subsistema da etapa 10)
      <var>_uf_mensal.csv      mês x estado (x tecnologia), por cenário e média

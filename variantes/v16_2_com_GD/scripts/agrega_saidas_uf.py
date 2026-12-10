@@ -142,7 +142,7 @@ def ids_subsistemas(caso):
     return {nome: sigla for _, nome, sigla in sorted(lista)}, [sigla for _, _, sigla in sorted(lista)]
 
 
-def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None):
+def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None, cenario_usinas=0):
     hdr = ler_hdr(os.path.join(caso, var + '.hdr'))
     arq_bin = os.path.join(caso, var + '.bin')
     if not os.path.exists(arq_bin):
@@ -260,6 +260,35 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None):
     w_sin.writerow(['# of agents             ', 1, '', ''])
     w_sin.writerow(['Mês', 'Cenários', 'Hora', 'SIN'.ljust(12)])
 
+    # vertimento de cada usina e de cada barra, hora a hora (média dos cenários, ou o cenário escolhido)
+    por_usina = var == 'vergnd' and tec_ag is not None
+    if por_usina:
+        idx_us = np.array([i for i in range(n_ag) if usar[i]], dtype=int)
+        cod_b = [str(tab[nomes[i]].get('barra', '')) if nomes[i] in tab else '' for i in idx_us]
+        nome_b = [tab[nomes[i]].get('nome_barra', '') if nomes[i] in tab else '' for i in idx_us]
+        rot_us = [f'{nomes[i]} (barra {cb} {nb})'.replace(',', ' ') for i, cb, nb in zip(idx_us, cod_b, nome_b)]
+        chaves_b = sorted({(cb, nb, uf_ag[i]) for i, cb, nb in zip(idx_us, cod_b, nome_b)},
+                          key=lambda t: (int(t[0]) if t[0].isdigit() else 10 ** 9, t[1]))
+        ib = {k[:2]: j for j, k in enumerate(chaves_b)}
+        M_bar = np.zeros((len(idx_us), len(chaves_b)))
+        for k, (cb, nb) in enumerate(zip(cod_b, nome_b)):
+            M_bar[k, ib[(cb, nb)]] = 1
+        rot_b = [f'{cb} {nb} ({u})'.replace(',', ' ') for cb, nb, u in chaves_b]
+        suf = '' if not cenario_usinas else f'_cenario{cenario_usinas}'
+        f_us = open(os.path.join(saida, f'vergnd_usina_horario{suf}.csv'), 'w', encoding='utf-8-sig', newline='')
+        f_bar = open(os.path.join(saida, f'vergnd_barra_horario{suf}.csv'), 'w', encoding='utf-8-sig', newline='')
+        cab_h = 'estagio,ano,mes,dia,hora'
+        f_us.write(cab_h + ',' + ','.join(rot_us) + '\r\n')
+        f_bar.write(cab_h + ',' + ','.join(rot_b) + '\r\n')
+        tot_us = np.zeros(len(idx_us))
+        if cenario_usinas and not 1 <= cenario_usinas <= n_cen:
+            sys.exit(f'ERRO: --cenario-usinas {cenario_usinas} fora do intervalo 1 a {n_cen}')
+
+    def escrever_horas(f, e, mes, ano, M):
+        txt = np.where(M == 0, '0', np.char.mod('%.2f', M))
+        for h in range(M.shape[0]):
+            f.write(f'{e + 1},{ano},{mes},{h // 24 + 1},{h % 24 + 1},' + ','.join(txt[h]) + '\r\n')
+
     mensal = np.zeros((n_cen, n_est, len(grupos)))   # soma (energia) ou média (MW)
     agente = np.zeros((n_est, n_ag))                  # média dos cenários
     inicio = time.time()
@@ -268,8 +297,11 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None):
         nh = h1 - h0
         mes, ano = mes_ano(hdr, e)
         bloco = dados[h0 * n_cen * n_ag:h1 * n_cen * n_ag].reshape(n_cen, nh, n_ag)
+        acc_us = np.zeros((nh, len(idx_us))) if por_usina else None
         for c in range(n_cen):
             x = np.asarray(bloco[c], dtype=np.float64) * fator        # horas x agentes
+            if por_usina and (not cenario_usinas or c + 1 == cenario_usinas):
+                acc_us += x[:, idx_us]
             por_uf = x @ M_uf
             por_sub = x @ M_sub
             por_sin = x @ v_sin
@@ -280,11 +312,26 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None):
             red = x.sum(axis=0) if energia else x.mean(axis=0)        # por agente no mês
             mensal[c, e] = red @ M_grp
             agente[e] += red / n_cen
+        if por_usina:
+            Mu = acc_us / (1 if cenario_usinas else n_cen)
+            escrever_horas(f_us, e, mes, ano, Mu)
+            escrever_horas(f_bar, e, mes, ano, Mu @ M_bar)
+            tot_us += Mu.sum(axis=0)
         dec = time.time() - inicio
         print(f'  [{var}] estágio {e + 1} de {ini} a {fim} ({MESES[mes - 1]}/{ano}) ok - {dec:.0f} s')
     f_hora.close()
     f_sub.close()
     f_sin.close()
+    if por_usina:
+        f_us.close()
+        f_bar.close()
+        with open(os.path.join(saida, 'vergnd_usinas_barras.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['usina', 'tecnologia', 'uf', 'subsistema', 'codigo_barra', 'nome_barra', 'total_MWh'])
+            for k, i in enumerate(idx_us):
+                w.writerow([nomes[i], tec_ag[i], uf_ag[i], sub_ag[i], cod_b[k], nome_b[k], num(tot_us[k])])
+        print(f'  [{var}] vertimento hora a hora por usina ({len(idx_us)}) e por barra ({len(chaves_b)}): '
+              f'vergnd_usina_horario{suf}.csv, vergnd_barra_horario{suf}.csv, vergnd_usinas_barras.csv')
 
     # --- mensal por UF (e tecnologia) ---------------------------------------
     medida = 'energia_MWh' if energia else f'media_{un_saida}'
@@ -332,6 +379,8 @@ def main():
     p.add_argument('--saida')
     p.add_argument('--uf-usina', choices=['barra', 'nome'], default='barra')
     p.add_argument('--arquivos', nargs='+')
+    p.add_argument('--cenario-usinas', type=int, default=0,
+                   help='vertimento hora a hora por usina/barra: 0 = média dos cenários (padrão) ou o nº de um cenário')
     p.add_argument('--estagios', nargs='+', metavar='N',
                    help='estágio inicial e final (ex.: 2 13); textos extras são ignorados')
     a = p.parse_args()
@@ -358,7 +407,7 @@ def main():
     if os.path.exists(os.path.join(saida, 'checagem.txt')):
         os.remove(os.path.join(saida, 'checagem.txt'))
     for v in variaveis:
-        processar(v, caso, saida, usinas, barras, a.uf_usina, a.estagios)
+        processar(v, caso, saida, usinas, barras, a.uf_usina, a.estagios, a.cenario_usinas)
     print('Fim. Arquivos gerados em', saida)
 
 
