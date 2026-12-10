@@ -293,7 +293,7 @@ def mensal_tecnologia(res, saida, ano, feitos):
                     continue
                 tec = r.get('tecnologia', '')
                 if v == 'vergnd' and not INCLUIR_GD and tec in TECS_GD:
-                    continue                                  # vertimento sem a geração distribuída
+                    continue                                  # só quando INCLUIR_GD = False (nesta versão é True)
                 D[tec][int(r['mes']) - 1] += n(r.get('energia_MWh')) / 1000
             dados[v] = D
     if 'vergnd' not in dados or not dados['vergnd']:
