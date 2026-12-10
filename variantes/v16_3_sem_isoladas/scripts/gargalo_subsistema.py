@@ -52,7 +52,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano                                            # noqa: E402
 from limites_uf import ler, SEM_LIMITE                                         # noqa: E402
 from limites_uf import num as numero                                            # noqa: E402
-from gargalo_cmo import abrir, bloco, ler_tab, mapear_usinas, Carga, cmo_ponderado, TEXTO_REF  # noqa: E402
+from gargalo_cmo import (abrir, bloco, ler_tab, mapear_usinas, Carga, TEXTO_REF, cmo_referencia,  # noqa: E402
+                         MODOS_REF, MODOS_COM_CARGA, modo_referencia, banda_referencia)
 from gargalo_linhas import circuitos_do_ano, quantil_hist                       # noqa: E402
 from graficos_uf import MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np             # noqa: E402
 
@@ -159,8 +160,8 @@ def main():
                    help='diferença mínima de CMO ($/MWh) para considerar gargalo (padrão 1)')
     p.add_argument('--carregamento', type=float, default=99.0,
                    help='%% do limite a partir do qual um circuito está no limite (padrão 99)')
-    p.add_argument('--referencia', choices=['demanda', 'mediana'], default='demanda',
-                   help='CMO do SIN e dos subsistemas: ponderado pela carga das barras (padrão) ou mediana')
+    p.add_argument('--referencia', choices=MODOS_REF, default=None,
+                   help='CMO do SIN e dos subsistemas (padrão: o mesmo da etapa 6, em gargalo_cmo\\referencia_cmo.txt)')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     a = p.parse_args()
@@ -187,8 +188,10 @@ def main():
         anos = sorted({mes_ano(cmg, e)[1] for e in range(cmg['n_estagios'])})
         sys.exit(f'ERRO: a rodada não tem estágios de {a.ano}. Anos disponíveis: {anos}')
     n_cen = cmg['n_cen']
-    carga = Carga(a.caso, cmg) if a.referencia == 'demanda' else None
-    modo = 'demanda' if carga is not None and carga.ok else 'mediana'
+    ref_pedida = a.referencia or modo_referencia(a.caso)
+    banda = banda_referencia(a.caso)
+    carga = Carga(a.caso, cmg) if ref_pedida in MODOS_COM_CARGA else None
+    modo = ref_pedida if carga is not None and carga.ok else 'mediana'
     print(f'  CMO do SIN e dos subsistemas: {TEXTO_REF[modo]["defsin"]}')
     print(f'Ano {a.ano}: estágios {estagios[0] + 1} a {estagios[-1] + 1}, {n_cen} cenários, '
           f'tolerância {tol} $/MWh')
@@ -305,13 +308,13 @@ def main():
         m = meses[k_e] - 1
         for c in range(n_cen):
             P = bloco(cmg, e, c)
-            D = carga.matriz(e, c) if modo == 'demanda' else None
-            ref = cmo_ponderado(P, D, ca_cols)
+            D = carga.matriz(e, c) if modo in MODOS_COM_CARGA else None
+            ref = cmo_referencia(P, D, ca_cols, modo, banda)
             nh = P.shape[0]
             hd = np.arange(nh) % 24
             Hd = np.zeros((24, nh))
             Hd[hd, np.arange(nh)] = 1
-            Ps = np.column_stack([cmo_ponderado(P, D, cs_) if len(cs_) else ref for cs_ in cols_sub])
+            Ps = np.column_stack([cmo_referencia(P, D, cs_, modo, banda) if len(cs_) else ref for cs_ in cols_sub])
             cmo_hor.append((e, c, np.column_stack([Ps, ref])))
             cnt_h += Hd.sum(axis=1)
             cmo_sin_h += Hd @ ref

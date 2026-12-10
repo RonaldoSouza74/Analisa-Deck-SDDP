@@ -24,7 +24,8 @@ from _base import pasta_base  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agrega_saidas_uf import mes_ano                                            # noqa: E402
-from gargalo_cmo import abrir, bloco, mapear_usinas, Carga, cmo_ponderado, modo_referencia  # noqa: E402
+from gargalo_cmo import (abrir, bloco, mapear_usinas, Carga, cmo_ponderado, modo_referencia,  # noqa: E402
+                         cmo_referencia, banda_referencia, MODOS_COM_CARGA)
 from gargalo_subsistema import ler_sistemas                                     # noqa: E402
 from graficos_uf import np                                                      # noqa: E402
 
@@ -79,7 +80,7 @@ def main():
     n_cen = cmg['n_cen']
     # mesma referência usada nas etapas 6 e 9 (gravada em gargalo_cmo\\referencia_cmo.txt)
     modo = modo_referencia(a.caso)
-    carga = Carga(a.caso, cmg) if modo == 'demanda' else None
+    carga = Carga(a.caso, cmg) if modo in MODOS_COM_CARGA else None
     if carga is not None and not carga.ok:
         modo, carga = 'mediana', None
     print(f'{len(sel)} usinas de {"renováveis" if f_ == "ren" else "hidrelétricas"} no subsistema {sub}; '
@@ -97,7 +98,7 @@ def main():
             V = bloco(fontes[f_], e, c)[r][:, cols_v] * 1000.0
             Pr = P[r]
             Dr = carga.matriz(e, c)[r] if carga is not None else None
-            ref = cmo_ponderado(Pr, Dr, ca_cols)
+            ref = cmo_referencia(Pr, Dr, ca_cols, modo, banda_referencia(a.caso))
             cne = cmo_ponderado(Pr, Dr, cols_sub)
             for i_d, i_u in zip(*np.nonzero(V > 1e-6)):
                 cb = Pr[i_d, col_b[i_u]] if col_b[i_u] >= 0 else cne[i_d]

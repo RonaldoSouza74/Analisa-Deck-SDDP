@@ -134,7 +134,9 @@ def main():
     saida = a.saida or os.path.join(res, 'apresentacao')
     os.makedirs(saida, exist_ok=True)
     N = numeros(res)
-    ref_txt = 'ponderado pela carga das barras' if modo_referencia(res) == 'demanda' else 'mediana das barras'
+    ref_txt = {'demanda': 'ponderado pela carga das barras',
+               'demanda_sem_isoladas': 'ponderado pela carga das barras, sem áreas isoladas'}.get(
+        modo_referencia(res), 'mediana das barras')
     D = Deck(res, saida)
     gl = os.path.join(res, 'gargalo_linhas')
 

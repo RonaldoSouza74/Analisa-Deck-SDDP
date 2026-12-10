@@ -6,6 +6,8 @@ envetu), em cada hora e cenário do ano:
   1ª ETAPA - CMO (rede elétrica)
      referência do SIN = CMO ponderado pela demanda das barras:
          soma(CMO da barra x carga da barra) / soma(carga), barras CA com carga (demxba)
+         v16_3: sem as áreas isoladas (barras com CMO a mais de 10 $/MWh da mediana das barras na
+         hora saem da média; mesma referência e banda da etapa 6, em gargalo_cmo\\referencia_cmo.txt)
      CMO da barra da usina mais de 1 $/MWh (--tolerancia) abaixo da referência
          -> GARGALO DE REDE (a energia está presa atrás de linhas no limite)
      senão -> segue para a 2ª etapa (pelo CMO não há gargalo)
@@ -59,7 +61,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import pasta_base                                                    # noqa: E402
 from agrega_saidas_uf import mes_ano, ids_subsistemas                            # noqa: E402
-from gargalo_cmo import abrir, bloco, mapear_usinas                              # noqa: E402
+from gargalo_cmo import (abrir, bloco, mapear_usinas, modo_referencia, banda_referencia,  # noqa: E402
+                         cmo_referencia, TEXTO_REF)
 from somas_circuitos import (ler_somas, ler_membros, mapa_blocos, limites_deck, ler_limites_tempo,  # noqa: E402
                              limites_sddp, cadastro, descrever_membros, achar_coluna)
 from graficos_uf import ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa: E402
@@ -246,7 +249,11 @@ def main():
                       tec=[x[3] for x in us])
     print('Lendo as somas de circuitos do deck e as saídas sumcir/cmgsuc...')
     SC = preparar_somas(a, ufs, subs)
-    print(f'Ano {a.ano}: {len(estagios)} meses, {n_cen} cenários; referência do SIN = CMO ponderado pela demanda; '
+    modo = modo_referencia(a.caso)
+    if modo == 'mediana':                      # etapa 14 sempre usa a carga (demxba); só muda a exclusão
+        modo = 'demanda'
+    banda = banda_referencia(a.caso)
+    print(f'Ano {a.ano}: {len(estagios)} meses, {n_cen} cenários; referência do SIN = {TEXTO_REF[modo]["defsin"]}; '
           f'tolerância {tol:g} $/MWh')
 
     # --- acumuladores --------------------------------------------------------------------------
@@ -272,8 +279,7 @@ def main():
             Pca = P[:, ca_cols]
             D = np.clip(bloco(dem, e, c)[:, np.clip(dcols, 0, None)] * fator_d, 0, None)
             D[:, dcols < 0] = 0
-            dt = D.sum(axis=1)
-            ref = np.where(dt > 0, (Pca * D).sum(axis=1) / np.where(dt > 0, dt, 1), np.median(Pca, axis=1))
+            ref = cmo_referencia(Pca, D, np.arange(Pca.shape[1]), modo, banda)
             hd = np.arange(nh) % 24
             Hd = np.zeros((24, nh))
             Hd[hd, np.arange(nh)] = 1
@@ -484,7 +490,7 @@ def funil(res, saida, ano):
             ax.axis('off')
             continue
         linhas = [('vertimento total', [(t, '#eb6834', 'vertimento total')]),
-                  ('1ª etapa: CMO da barra x CMO do SIN\nponderado pela demanda',
+                  ('1ª etapa: CMO da barra x CMO do SIN\nponderado pela demanda (sem áreas isoladas)',
                    [(g1, CLASSES[0][2], 'gargalo de rede'), (t - g1, '#e5e4df', 'sem gargalo pelo CMO')]),
                   ('2ª etapa: somas de circuitos no limite\n(para o que não é gargalo pelo CMO)',
                    [(g1, CLASSES[0][2], 'gargalo de rede'), (g2, CLASSES[1][2], 'gargalo por soma de circuitos'),
@@ -560,7 +566,7 @@ def ranking(res, tipo, suf, saida, ano):
             ax.set_title('Vertimento no ano (GWh, média dos cenários; renovável + hidrelétrico turbinável)',
                          loc='left', fontsize=10)
             ax.legend(loc='lower right', fontsize=8.5, frameon=False)
-    fig.suptitle(f'Classificação do vertimento por {tipo}, {ano}: 1ª etapa CMO ponderado pela demanda, '
+    fig.suptitle(f'Classificação do vertimento por {tipo}, {ano}: 1ª etapa CMO ponderado pela demanda sem áreas isoladas, '
                  '2ª etapa somas de circuitos, 3ª etapa CMO do SIN no momento', x=0.01, ha='left', fontsize=12.5,
                  fontweight='bold')
     fig.tight_layout(rect=(0, 0, 1, 0.95))

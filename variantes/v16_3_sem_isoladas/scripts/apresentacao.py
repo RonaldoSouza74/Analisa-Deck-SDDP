@@ -432,7 +432,7 @@ def main():
 
     print('Lendo os números dos CSVs...')
     N = numeros(res)
-    ref_dem = modo_referencia(res) == 'demanda'
+    ref_dem = modo_referencia(res) in ('demanda', 'demanda_sem_isoladas')
     TXT_SIN = ('• CMO do SIN = média do CMO das barras do SIN ponderada pela carga de cada barra (soma de CMO × carga ÷ '
                'carga total): o preço onde está o consumo. Barras sem carga (subestações coletoras de usinas) não puxam '
                'a referência.' if ref_dem else

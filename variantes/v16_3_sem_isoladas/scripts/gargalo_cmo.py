@@ -86,6 +86,22 @@ TEXTO_REF = {
                     grupo='{g} (mediana de todas\nas barras {de})', grupo1='{g} (mediana das barras)',
                     defsin='mediana do CMO de todas as barras do SIN', curto='mediana'),
 }
+# v16_3: ponderado pela carga, mas só com as barras da "ilha de preço principal" da hora: saem da média as
+# barras cujo CMO se afasta mais de BANDA_ISOLADAS $/MWh da mediana das barras naquela hora e cenário
+# (áreas isoladas por limite de rede: bolsões importadores com CMO muito alto, como AM/MA/PR em 2036,
+# e bolsões exportadores com CMO baixo). Poucas barras com CMO muito alto e ~1-3% da carga puxavam a
+# média ponderada 10-50 $/MWh acima do preço do sistema e faziam todo o vertimento no preço do sistema
+# parecer gargalo.
+BANDA_ISOLADAS = 10.0
+TEXTO_REF['demanda_sem_isoladas'] = dict(
+    sin='SIN (ponderado pela carga,\nsem áreas isoladas)', sin1='SIN (ponderado pela carga, sem áreas isoladas)',
+    grupo='{g} (ponderado pela carga\ndas barras {de}, sem áreas isoladas)',
+    grupo1='{g} (ponderado pela carga, sem áreas isoladas)',
+    defsin=f'média do CMO das barras do SIN ponderada pela carga, sem as áreas isoladas (barras com CMO mais de '
+           f'{BANDA_ISOLADAS:g} $/MWh acima ou abaixo da mediana das barras na hora)',
+    curto='ponderado pela carga, sem áreas isoladas')
+MODOS_REF = ['demanda_sem_isoladas', 'demanda', 'mediana']
+MODOS_COM_CARGA = ('demanda', 'demanda_sem_isoladas')
 
 
 def modo_referencia(caso_ou_res):
@@ -134,6 +150,34 @@ def cmo_ponderado(P, D, cols):
     dt = Dc.sum(axis=1)
     med = np.median(Pc, axis=1)
     return np.where(dt > 0, (Pc * Dc).sum(axis=1) / np.where(dt > 0, dt, 1), med)
+
+
+def banda_referencia(caso_ou_res):
+    """Banda das áreas isoladas gravada pela etapa 6 em referencia_cmo.txt (sem ela: BANDA_ISOLADAS)."""
+    for base in (caso_ou_res, os.path.join(caso_ou_res, 'resultados_uf')):
+        arq = os.path.join(base, 'gargalo_cmo', 'referencia_cmo.txt')
+        if os.path.exists(arq):
+            with open(arq, encoding='utf-8') as f:
+                for ln in f:
+                    if ln.startswith('banda_isoladas'):
+                        return float(ln.split()[1])
+    return BANDA_ISOLADAS
+
+
+def cmo_referencia(P, D, cols, modo, banda=None):
+    """CMO de referência das barras `cols` conforme o modo (ver TEXTO_REF):
+    'mediana' (ou sem carga): mediana das barras; 'demanda': ponderado pela carga de todas as barras;
+    'demanda_sem_isoladas': ponderado pela carga só das barras a até `banda` $/MWh da mediana da hora."""
+    if modo == 'mediana' or D is None or len(cols) == 0:
+        return cmo_ponderado(P, None, cols)
+    if modo != 'demanda_sem_isoladas':
+        return cmo_ponderado(P, D, cols)
+    banda = BANDA_ISOLADAS if banda is None else banda
+    Pc, Dc = P[:, cols], D[:, cols]
+    med = np.median(Pc, axis=1)
+    Dk = np.where(np.abs(Pc - med[:, None]) > banda, 0.0, Dc)
+    dt = Dk.sum(axis=1)
+    return np.where(dt > 0, (Pc * Dk).sum(axis=1) / np.where(dt > 0, dt, 1), med)
 
 
 def hidro_por_unidades(caso):
@@ -244,8 +288,12 @@ def main():
     p.add_argument('--ano', type=int, default=2030)
     p.add_argument('--tolerancia', type=float, default=1.0,
                    help='diferença mínima de CMO ($/MWh) para considerar gargalo (padrão 1)')
-    p.add_argument('--referencia', choices=['demanda', 'mediana'], default='demanda',
-                   help='CMO do SIN e dos estados: ponderado pela carga das barras (padrão) ou mediana das barras')
+    p.add_argument('--referencia', choices=MODOS_REF, default='demanda_sem_isoladas',
+                   help='CMO do SIN: ponderado pela carga sem as áreas isoladas (padrão), ponderado pela carga de '
+                        'todas as barras, ou mediana das barras')
+    p.add_argument('--banda-isoladas', type=float, default=BANDA_ISOLADAS,
+                   help='com demanda_sem_isoladas: barras a mais de X $/MWh da mediana da hora saem da média '
+                        f'(padrão {BANDA_ISOLADAS:g})')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     a = p.parse_args()
@@ -266,12 +314,15 @@ def main():
         anos = sorted({mes_ano(cmg, e)[1] for e in range(cmg['n_estagios'])})
         sys.exit(f'ERRO: a rodada não tem estágios de {a.ano}. Anos disponíveis: {anos}')
     n_cen = cmg['n_cen']
-    carga = Carga(a.caso, cmg) if a.referencia == 'demanda' else None
-    modo = 'demanda' if carga is not None and carga.ok else 'mediana'
+    carga = Carga(a.caso, cmg) if a.referencia in MODOS_COM_CARGA else None
+    modo = a.referencia if carga is not None and carga.ok else 'mediana'
     with open(os.path.join(saida, 'referencia_cmo.txt'), 'w', encoding='utf-8') as f:
-        f.write(f'{modo}\nCMO de referência do SIN e dos estados: {TEXTO_REF[modo]["defsin"]}\n')
+        f.write(f'{modo}\nCMO de referência do SIN e dos estados: {TEXTO_REF[modo]["defsin"]}\n'
+                f'banda_isoladas {a.banda_isoladas:g}\n')
     print(f'Ano {a.ano}: estágios {estagios[0] + 1} a {estagios[-1] + 1}, {n_cen} cenários, '
           f'tolerância {tol} $/MWh; CMO do SIN = {TEXTO_REF[modo]["defsin"]}')
+    if modo == 'demanda_sem_isoladas' and a.banda_isoladas != BANDA_ISOLADAS:
+        print(f'  banda das áreas isoladas: {a.banda_isoladas:g} $/MWh')
 
     # --- tabelas: barra de cada usina -------------------------------------------
     M = mapear_usinas(a, fontes, cmg)
@@ -322,8 +373,8 @@ def main():
         m = meses[k] - 1
         for c in range(n_cen):
             P = bloco(cmg, e, c)                                     # horas x barras
-            D = carga.matriz(e, c) if modo == 'demanda' else None
-            ref = cmo_ponderado(P, D, ca_cols)                       # horas
+            D = carga.matriz(e, c) if modo in MODOS_COM_CARGA else None
+            ref = cmo_referencia(P, D, ca_cols, modo, a.banda_isoladas)   # horas
             ref_media[m] += ref.sum()
             nh = P.shape[0]
             hd = np.arange(nh) % 24

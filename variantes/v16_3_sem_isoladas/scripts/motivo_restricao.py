@@ -51,7 +51,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import pasta_base, INCLUIR_GD                                          # noqa: E402
 from agrega_saidas_uf import mes_ano, ids_subsistemas                             # noqa: E402
-from gargalo_cmo import abrir, bloco, ler_tab, mapear_usinas, Carga, cmo_ponderado  # noqa: E402
+from gargalo_cmo import (abrir, bloco, ler_tab, mapear_usinas, Carga, cmo_referencia,  # noqa: E402
+                         modo_referencia, banda_referencia)
 from gargalo_linhas import circuitos_do_ano                                       # noqa: E402
 from limites_uf import SEM_LIMITE                                                 # noqa: E402
 from classificacao_vertimento import preparar_somas, somas_no_limite             # noqa: E402
@@ -175,6 +176,11 @@ def main():
         sys.exit(f'ERRO: a rodada não tem estágios de {a.ano}')
     n_cen = cmg['n_cen']
     carga = Carga(a.caso, cmg)
+    modo_ref = modo_referencia(a.caso)
+    if modo_ref == 'mediana':
+        modo_ref = 'demanda'
+    banda_ref = banda_referencia(a.caso)
+    print(f'  CMO de referência do SIN: {modo_ref} (banda das áreas isoladas {banda_ref:g} $/MWh)')
 
     # --- usinas -----------------------------------------------------------------------------------
     M = mapear_usinas(a, {'ren': ver, 'hid': None}, cmg)
@@ -274,7 +280,7 @@ def main():
             P = bloco(cmg, e, c)
             nh = P.shape[0]
             D = carga.matriz(e, c) if carga.ok else None
-            ref = cmo_ponderado(P, D, ca_cols)
+            ref = cmo_referencia(P, D, ca_cols, modo_ref if D is not None else 'mediana', banda_ref)
             V = bloco(ver, e, c)[:, cols_v] * 1000.0                         # MW
             Pp = np.where(c_us >= 0, P[:, np.clip(c_us, 0, None)], ref[:, None])
             g1 = (Pp < ref[:, None] - tol) & (c_us >= 0)[None, :]

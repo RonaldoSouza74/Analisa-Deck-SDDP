@@ -317,3 +317,31 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   `copiar_partes.py` (memória em `copiados_winscp.txt`; completo = mesmo tamanho e mesma data da origem). O usuário segue
   com a primeira versão (sem /Z, só tamanho): em queda de energia, apagar o .bin com data diferente da origem e rodar de novo.
 
+
+## Variante v16_3 sem áreas isoladas (09/12/2026)
+Pedido do usuário, depois de ver os mapas de 2036 (caso PDE 2036 ano 2036) com quase todo o vertimento como gargalo.
+- **Diagnóstico:** com a referência da v16_2 (CMO do SIN = média de todas as barras CA ponderada pela carga, demxba),
+  2036 deu 99,98% do vertimento renovável como gargalo de rede (2030: 14%), inclusive em MG/SP/RS/SC. A causa é a
+  referência: em 2036, áreas importadoras com CMO muito acima do resto (média CMO do estado − mediana das barras:
+  MA +516, AM +321, TO +191, PI +156 $/MWh) puxam a média ponderada +23 $/MWh acima da mediana em média, em 95% das
+  horas (2030: +3,8; 8% das horas). Ao meio-dia de 2036, mediana = 0 e referência = 7,4 $/MWh: estados vertendo no
+  preço do sistema ficam 3,7 abaixo da referência e viram "gargalo". No cmgbus, essas barras são só ~1-3% da carga.
+  Sinais de artefato: 72% do "gargalo" de 2036 ocorre com o estado no mesmo preço da mediana (2030: 34%); na etapa 20,
+  80,6% vira "elétrica sem elemento identificado". Com a mediana como referência (aproximação por estado), o gargalo é
+  22% nos dois anos (13.650 GWh em 2030, 13.084 em 2036). O que muda de fato em 2036: o vertimento por elemento
+  identificado sobe de 12,2% para 19,4% (TR PAF3-B/PAF1 BA, TR RGONCA PI novo, soma EXPNE de 33 para 67 MWmed,
+  soma NE->IMP), e o gargalo se espalha por BA/PB/RN/CE/PI/GO/MT.
+- **Solução escolhida pelo usuário** (entre mediana e excluir as áreas isoladas): `--referencia demanda_sem_isoladas`,
+  padrão na v16_3 = média ponderada pela carga só das barras a até `BANDA_ISOLADAS` = 10 $/MWh da mediana das barras
+  na hora e cenário (`--banda-isoladas`). Testado no cmgbus de 2036 (estágios 2 e 8, 3 cenários): referência nova a
+  menos de 0,5 $/MWh da mediana em média, contra 9-20 $/MWh com todas as barras.
+- Código: `gargalo_cmo.cmo_referencia(P, D, cols, modo, banda)`, `banda_referencia()`, `MODOS_REF`,
+  `MODOS_COM_CARGA`; a etapa 6 grava modo e banda em `gargalo_cmo\referencia_cmo.txt` e as etapas 9 (inclusive o CMO
+  de cada subsistema), 14, 20 e o exemplo_cmo usam o mesmo. A etapa 14 calculava a referência por conta própria
+  (média ponderada direta): agora usa `cmo_referencia`. Textos/rótulos com "sem áreas isoladas".
+- Fonte em `variantes/v16_3_sem_isoladas/scripts` (commit base = cópia da v16_2_com_GD; o commit seguinte tem só as
+  mudanças). Pacote `downloads/v16_3_sem_isoladas/agregacao_uf_v16_3_sem_isoladas.zip`. Branch
+  `claude/v16_3-sem-isoladas` (a partir de `claude/nice-newton-23r08d`).
+- Rodada: caso 2036 na máquina do usuário (`C:\Estudo Curtailment\PDE_2036_Ano_2036`), etapas 6 a 21 com a v16_3;
+  os resultados da v16_2 estão guardados em `C:\Estudo Curtailment\Resultadso PDE 2036 Anos\2036`. O caso 2030 só existe
+  no drive X: (rodar lá para comparar os dois anos com o mesmo critério).

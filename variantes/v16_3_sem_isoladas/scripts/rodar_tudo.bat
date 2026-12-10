@@ -26,7 +26,8 @@ rem Deixe este arquivo na mesma pasta dos scripts .py e das tabelas .csv e de do
 
 cd /d "%~dp0"
 echo.
-echo ===== VERSAO v16_2 COM GD: a geracao distribuida (MMGD/OMGD) entra no vertimento =====
+echo ===== VERSAO v16_3 COM GD: a geracao distribuida (MMGD/OMGD) entra no vertimento =====
+echo ===== CMO do SIN ponderado pela carga SEM as areas isoladas (barras a mais de 10 $/MWh da mediana) =====
 if not exist "%~dp0com_log.py" goto sem_programas
 if not exist "%~dp0agrega_saidas_uf.py" goto sem_programas
 python --version > nul 2>&1
@@ -46,7 +47,7 @@ del "%RES%\_teste_escrita.tmp" 2> nul
 set LOG=%RES%\log_rodar_tudo.txt
 >> "%LOG%" echo.
 >> "%LOG%" echo ================================================================
->> "%LOG%" echo rodar_tudo.bat (v16_2 COM GD) - %DATE% %TIME%
+>> "%LOG%" echo rodar_tudo.bat (v16_3 COM GD, CMO do SIN sem areas isoladas) - %DATE% %TIME%
 >> "%LOG%" echo Pasta do caso: %CASO%
 
 echo.

@@ -1,6 +1,21 @@
 PACOTE AGREGACAO_UF - análise por estado das saídas do SDDP
 ===========================================================
 
+VERSÃO v16_3 (v16_2 com GD + CMO do SIN SEM ÁREAS ISOLADAS)
+   Igual à v16_2 com GD, mudando só o CMO de referência do SIN usado para separar gargalo de excesso
+   (etapas 6, 9, 14 e 20). Até a v16_2 a referência era a média do CMO de TODAS as barras ponderada
+   pela carga. No caso PDE 2036 ano 2036 algumas áreas importadoras (AM, MA, PR, RR, AP...) ficam com
+   CMO muito acima do resto do sistema; com só 1-3% da carga elas puxavam a média 10-50 $/MWh para
+   cima, e todo o vertimento no preço do sistema passava a aparecer como gargalo (99% em 2036).
+   Agora (padrão, --referencia demanda_sem_isoladas): média ponderada pela carga SÓ das barras da ilha
+   de preço principal da hora: saem da média as barras com CMO mais de 10 $/MWh acima ou abaixo da
+   mediana de todas as barras naquela hora e cenário (--banda-isoladas X muda os 10 $/MWh).
+   Na etapa 9 o CMO de cada subsistema também exclui as barras isoladas do próprio subsistema.
+   A etapa 6 grava a referência e a banda em resultados_uf\gargalo_cmo\referencia_cmo.txt e as
+   etapas 9, 14 e 20 usam as mesmas. Para voltar ao critério da v16_2: gargalo_cmo.py --referencia
+   demanda (e rodar de novo a partir da etapa 6). A tolerância de 1 $/MWh na comparação não muda.
+   Não misture resultados da v16_3 com os da v16_2: guarde a pasta resultados_uf anterior antes.
+
 VERSÃO v16_2 COM GD (v16_1, com os mapas, + geração distribuída em todas as contas + mapas da rede)
    Esta versão é a v16_1 (tabelas do deck PDE 2036 ano 2026 corrigido, mapas da etapa 18 e balanço com
    o total do ano por hora) com a etapa 19 nova (mapas da rede: barras com vertimento e circuitos mais
