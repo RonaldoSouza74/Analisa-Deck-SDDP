@@ -345,3 +345,10 @@ Pedido do usuário, depois de ver os mapas de 2036 (caso PDE 2036 ano 2036) com 
 - Rodada: caso 2036 na máquina do usuário (`C:\Estudo Curtailment\PDE_2036_Ano_2036`), etapas 6 a 21 com a v16_3;
   os resultados da v16_2 estão guardados em `C:\Estudo Curtailment\Resultadso PDE 2036 Anos\2036`. O caso 2030 só existe
   no drive X: (rodar lá para comparar os dois anos com o mesmo critério).
+- **Correção do rodar_tudo.bat (10/12/2026):** na rodada de 2036 a partir da etapa 7, o cmd.exe pulou as etapas 8 a 14
+  sem erro, saindo do fim da etapa 7 para o meio da 15. Causa: o rodar_tudo.bat da v16_3 tinha sido salvo com quebras
+  de linha LF. O cmd relê o .bat pela posição em bytes depois de cada comando e, com LF, errou a posição (byte 6.291
+  → 8.044). Agora as etapas rodam pelo `rodar_etapas.py`, cada uma num processo próprio via com_log.py, na ordem, e
+  a rodada para na primeira que der erro. O rodar_tudo.bat só faz as perguntas e chama esse script num bloco ( ),
+  que o cmd lê inteiro de uma vez. Todos os .bat da variante voltaram a CR+LF no repositório
+  (`.gitattributes`: `*.bat -text`).
