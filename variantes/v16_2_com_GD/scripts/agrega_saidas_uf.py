@@ -119,8 +119,17 @@ def num(x):
     return '%.6g' % x
 
 
+def gravar(caminho, **kw):
+    """open(caminho, 'w') com uma mensagem clara quando o arquivo está aberto em outro programa (ex.: Excel)."""
+    try:
+        return open(caminho, 'w', **kw)
+    except PermissionError:
+        sys.exit(f'ERRO: não consegui gravar {caminho}\n'
+                 'O arquivo está aberto em outro programa (provavelmente o Excel). Feche-o e rode de novo.')
+
+
 def escrever_csv(caminho, cabecalho, linhas):
-    with open(caminho, 'w', encoding='utf-8-sig', newline='') as f:
+    with gravar(caminho, encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f, delimiter=',')
         w.writerow(cabecalho)
         w.writerows(linhas)
@@ -234,14 +243,14 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None, cenario
     un_hora = 'MW' if energia else unidade
     n_col = 3 + len(ufs)
     vazio = [''] * n_col
-    f_hora = open(os.path.join(saida, f'{var}_uf_horario.csv'), 'w', encoding='latin-1', newline='')
+    f_hora = gravar(os.path.join(saida, f'{var}_uf_horario.csv'), encoding='latin-1', newline='')
     w_hora = csv.writer(f_hora, delimiter=',', lineterminator='\r\n')
     w_hora.writerow((['Varies per block?       ', 2, 'Unit    ', un_hora.ljust(7), hdr['tipo_estagio'],
                       hdr['mes_ini'], hdr['ano_ini']] + vazio)[:n_col])
     w_hora.writerow((['Varies per sequence?    ', 1 if hdr['varia_cenario'] else 0] + vazio)[:n_col])
     w_hora.writerow((['# of agents             ', len(ufs)] + vazio)[:n_col])
     w_hora.writerow(['Mês', 'Cenários', 'Hora'] + [u.ljust(12) for u in ufs])
-    f_sub = open(os.path.join(saida, f'{var}_subsistema_horario.csv'), 'w', encoding='latin-1', newline='')
+    f_sub = gravar(os.path.join(saida, f'{var}_subsistema_horario.csv'), encoding='latin-1', newline='')
     w_sub = csv.writer(f_sub, delimiter=',', lineterminator='\r\n')
     n_col_s = 3 + len(subs)
     vazio_s = [''] * n_col_s
@@ -252,7 +261,7 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None, cenario
     w_sub.writerow(['Mês', 'Cenários', 'Hora'] + [u.ljust(12) for u in subs])
     # SIN completo: soma de todos os agentes (GD no vertimento conforme INCLUIR_GD), uma coluna só
     v_sin = np.array([1.0 if ok else 0.0 for ok in usar])
-    f_sin = open(os.path.join(saida, f'{var}_sin_horario.csv'), 'w', encoding='latin-1', newline='')
+    f_sin = gravar(os.path.join(saida, f'{var}_sin_horario.csv'), encoding='latin-1', newline='')
     w_sin = csv.writer(f_sin, delimiter=',', lineterminator='\r\n')
     w_sin.writerow(['Varies per block?       ', 2, 'Unit    ', un_hora.ljust(7), hdr['tipo_estagio'],
                     hdr['mes_ini'], hdr['ano_ini']])
@@ -275,8 +284,8 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None, cenario
             M_bar[k, ib[(cb, nb)]] = 1
         rot_b = [f'{cb} {nb} ({u})'.replace(',', ' ') for cb, nb, u in chaves_b]
         suf = '' if not cenario_usinas else f'_cenario{cenario_usinas}'
-        f_us = open(os.path.join(saida, f'vergnd_usina_horario{suf}.csv'), 'w', encoding='utf-8-sig', newline='')
-        f_bar = open(os.path.join(saida, f'vergnd_barra_horario{suf}.csv'), 'w', encoding='utf-8-sig', newline='')
+        f_us = gravar(os.path.join(saida, f'vergnd_usina_horario{suf}.csv'), encoding='utf-8-sig', newline='')
+        f_bar = gravar(os.path.join(saida, f'vergnd_barra_horario{suf}.csv'), encoding='utf-8-sig', newline='')
         cab_h = 'estagio,ano,mes,dia,hora'
         f_us.write(cab_h + ',' + ','.join(rot_us) + '\r\n')
         f_bar.write(cab_h + ',' + ','.join(rot_b) + '\r\n')
@@ -325,7 +334,7 @@ def processar(var, caso, saida, usinas, barras, uf_usina, estagios=None, cenario
     if por_usina:
         f_us.close()
         f_bar.close()
-        with open(os.path.join(saida, 'vergnd_usinas_barras.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+        with gravar(os.path.join(saida, 'vergnd_usinas_barras.csv'), encoding='utf-8-sig', newline='') as f:
             w = csv.writer(f)
             w.writerow(['usina', 'tecnologia', 'uf', 'subsistema', 'codigo_barra', 'nome_barra', 'total_MWh'])
             for k, i in enumerate(idx_us):
