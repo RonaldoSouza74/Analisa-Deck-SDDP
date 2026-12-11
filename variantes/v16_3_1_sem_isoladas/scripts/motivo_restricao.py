@@ -75,6 +75,7 @@ from gargalo_cmo import (abrir, bloco, ler_tab, mapear_usinas, Carga, cmo_refere
 from gargalo_linhas import circuitos_do_ano                                       # noqa: E402
 from limites_uf import SEM_LIMITE                                                 # noqa: E402
 from classificacao_vertimento import preparar_somas, somas_no_limite             # noqa: E402
+from rede_conexao import Topologia, carga_media_por_barra, potencia_por_barra      # noqa: E402
 from graficos_uf import ORDEM_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np    # noqa: E402
 
 TECS = {'eolica_solar': ('Eolica', 'Solar', 'GD Solar'), 'todas': None}
@@ -173,74 +174,6 @@ def figura(titulo, sub, elems, valores, razoes, total, arq, top=30, conexao=Fals
 
 
 # ----------------------------------------------------------------------------
-# topologia da rede: elementos radiais (pontes) e lado de cada um
-# ----------------------------------------------------------------------------
-def elos_cc_barras(caso, ano):
-    """[(barra CA de uma ponta, barra CA da outra)] dos elos CC no início do ano (sem os arquivos: [])."""
-    import datetime
-    from limites_uf import ler
-    data = datetime.date(ano, 1, 1)
-    conv = {}
-    for r in ler(os.path.join(caso, 'dcnvlcc.dat')):
-        conv[int(r[0])] = dict(ac=int(r[2]), dc=int(r[3]), exist=int(r[8]), desat=int(r[9]))
-    for r in ler(os.path.join(caso, 'mcnvlcc.dat')):
-        if datetime.date(int(r[2]), int(r[1]), int(r[0])) <= data:
-            conv[int(r[3])] = dict(ac=int(r[5]), dc=int(r[6]), exist=int(r[8]), desat=int(r[9]))
-    por_dc = {c['dc']: c for c in conv.values() if c['exist'] == 0 and c['desat'] == 0}
-    linhas = {}
-    for r in ler(os.path.join(caso, 'ddcline.dat')):
-        linhas[int(r[0])] = (int(r[2]), int(r[3]))
-    for r in ler(os.path.join(caso, 'mdcline.dat')):
-        if datetime.date(int(r[2]), int(r[1]), int(r[0])) <= data:
-            linhas[int(r[3])] = (int(r[5]), int(r[6]))
-    return [(por_dc[d]['ac'], por_dc[p]['ac']) for d, p in linhas.values() if d in por_dc and p in por_dc]
-
-
-def pontes(n, arestas):
-    """Busca em profundidade na rede (multigrafo: circuitos em paralelo não são ponte).
-    Devolve tin, tout (a subárvore de v são os nós com tin[v] <= tin <= tout[v]), comp (parte conexa de
-    cada nó) e {índice da aresta ponte: nó filho}: abrindo a ponte, a subárvore do filho fica separada."""
-    adj = [[] for _ in range(n)]
-    for i, (u, v) in enumerate(arestas):
-        if u != v:
-            adj[u].append((v, i))
-            adj[v].append((u, i))
-    tin, low, tout, comp = [-1] * n, [0] * n, [0] * n, [-1] * n
-    filho = {}
-    t = 0
-    for r in range(n):
-        if tin[r] >= 0:
-            continue
-        tin[r] = low[r] = t
-        t += 1
-        comp[r] = r
-        pilha = [(r, -1, iter(adj[r]))]
-        while pilha:
-            u, pe, it = pilha[-1]
-            desceu = False
-            for v, i in it:
-                if i == pe:
-                    continue
-                if tin[v] < 0:
-                    tin[v] = low[v] = t
-                    t += 1
-                    comp[v] = r
-                    pilha.append((v, i, iter(adj[v])))
-                    desceu = True
-                    break
-                low[u] = min(low[u], tin[v])
-            if not desceu:
-                pilha.pop()
-                tout[u] = t - 1
-                if pilha:
-                    pai = pilha[-1][0]
-                    low[pai] = min(low[pai], low[u])
-                    if low[u] > tin[pai]:
-                        filho[pe] = u
-    return np.array(tin), np.array(tout), np.array(comp), filho
-
-
-# ----------------------------------------------------------------------------
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('caso')
@@ -318,47 +251,23 @@ def main():
     col_cmg = {n: i for i, n in enumerate(cmg['nomes'])}
 
     # --- topologia da rede (v16_3_1): elementos radiais, lado de cada um e classe (conexão ou rede) ----
-    cod_nome = {b['nome']: int(b['codigo']) for b in barras}
-    chaves = [k for k, c in circ.items() if c.get('opera') and 'de' in c and 'para' in c]
-    dc = elos_cc_barras(a.caso, a.ano)
-    ar_cod = [(circ[k]['de'], circ[k]['para']) for k in chaves] + dc
-    nos = sorted({x for par in ar_cod for x in par} | set(nome_cod))
-    ino = {x: i for i, x in enumerate(nos)}
-    tin, tout, comp, filho = pontes(len(nos), [(ino[u], ino[v]) for u, v in ar_cod])
-    aresta = {k: i for i, k in enumerate(chaves)}
-    carga_no = np.zeros(len(nos))
-    if carga.ok:
-        Dm = carga.matriz(estagios[0], 0).mean(axis=0)
-        for j, nb in enumerate(cmg['nomes']):
-            if nb in cod_nome and cod_nome[nb] in ino:
-                carga_no[ino[cod_nome[nb]]] += Dm[j]
-    else:
+    T = Topologia(a.caso, a.ano, circ, barras, carga_media_por_barra(carga, cmg, estagios[0]), a.carga_conexao)
+    if not T.tem_carga:
         print('  AVISO: sem demxba: elemento radial é de conexão se o lado de fora da rede tem até 5 barras')
-    por_tin = np.zeros(len(nos))
-    por_tin[tin] = carga_no
-    acum = np.concatenate([[0.0], np.cumsum(por_tin)])
-    tam_comp = np.bincount(comp, minlength=len(nos))
-    carga_comp = np.bincount(comp, weights=carga_no, minlength=len(nos))
-    pn_us = np.array([ino.get(cod_nome.get(nb, -1), -1) for nb in nb_us])
-    tinS, toutS, compS = (np.append(x, v) for x, v in ((tin, 0), (tout, -1), (comp, -9)))   # índice -1 = sem nó
-    print(f'  rede: {len(nos)} barras, {len(ar_cod)} circuitos em operação ({len(dc)} elos CC), '
-          f'{int((tam_comp > 0).sum())} partes conexas, {len(filho)} circuitos radiais')
+    pn_us = np.array([T.no_barra(nb) for nb in nb_us], int)
+    print(f'  rede: {T.n_nos} barras, {T.n_circ} circuitos em operação ({T.n_dc} elos CC), {T.n_partes} partes '
+          f'conexas, {len(T.filho)} circuitos radiais')
     if (pn_us < 0).any():
-        print(f'  AVISO: {int((pn_us < 0).sum())} usinas sem barra na rede: para elas vale só o critério de preço')
-
-    def radial(tipo, nome):
-        """(nó filho da ponte ou -1, lado de fora = subárvore do filho?, barras do lado de fora, carga média do
-        lado de fora em MW, é conexão). Lado de fora = a parte menor da rede quando o elemento é aberto."""
-        i = aresta.get((tipo, nome))
-        v = filho.get(i, -1) if i is not None else -1
-        if v < 0:
-            return -1, True, 0, 0.0, False
-        n_sub = tout[v] - tin[v] + 1
-        c_sub = acum[tout[v] + 1] - acum[tin[v]]
-        n_out, c_out = tam_comp[comp[v]] - n_sub, carga_comp[comp[v]] - c_sub
-        n_fora, c_fora = (n_sub, c_sub) if n_sub <= n_out else (n_out, c_out)
-        cx = c_fora <= a.carga_conexao if carga.ok else n_fora <= 5
-        return v, n_sub <= n_out, int(n_fora), float(c_fora), bool(cx)
+        print(f'  AVISO: {int((pn_us < 0).sum())} usinas sem barra na rede: para elas vale só o critério de preço '
+              f'(e não entram em elementos de conexão)')
+    # potência instalada ligada a cada barra (deck, fim do ano) e acumulada pelo lado de fora dos radiais
+    pot_b = potencia_por_barra(a.caso, a.ano)
+    pot_no = np.zeros((T.n_nos, 3))
+    for cod, v3 in pot_b.items():
+        i_ = T.no_cod(cod)
+        if i_ >= 0:
+            pot_no[i_] += v3
+    ac_pot = [T.acumulado(pot_no[:, k]) for k in range(3)]
     elems = []                                     # lista de dict(nome, tipo, rotulo, ...)
     CI = {}
     for tipo, h in fl.items():
@@ -374,15 +283,19 @@ def main():
         bv, fs = [], []
         for k, d_, p_ in zip(usar, de, pa):
             ufs_ = f'{uf_cod.get(d_, "?")}–{uf_cod.get(p_, "?")}'
-            v, fora_sub, n_fora, c_fora, cx = radial(tipo, h['nomes'][k])
+            v, fora_sub, n_fora, c_fora, cx = T.radial(tipo, h['nomes'][k])
             bv.append(v)
             fs.append(fora_sub)
+            pot = [T.soma_fora(ac, v, fora_sub) for ac in ac_pot] if v >= 0 else [0.0, 0.0, 0.0]
             elems.append(dict(nome=h['nomes'][k], tipo=('cx_' + tipo) if cx else tipo, uf_de=uf_cod.get(d_, ''),
                               uf_para=uf_cod.get(p_, ''), radial=v >= 0, n_fora=n_fora, c_fora=c_fora,
+                              limite=float(lim[k]), pot=pot,
+                              emergencia=circ[(tipo, h['nomes'][k])].get('emergencia', float('nan')),
                               rotulo=f'{"LT" if tipo == "linha" else "TR"} {h["nomes"][k]} ({ufs_})'))
         CI[tipo] = dict(h=h, cols=usar, lim=lim[usar], bv=np.array(bv, int), fs=np.array(fs, bool),
-                        nde=np.array([ino.get(d_, -1) for d_ in de], int),
-                        npa=np.array([ino.get(p_, -1) for p_ in pa], int),
+                        cx=np.array([x['tipo'] in CONEXAO for x in elems[base:]], bool),
+                        nde=np.array([T.no_cod(d_) for d_ in de], int),
+                        npa=np.array([T.no_cod(p_) for p_ in pa], int),
                         cde=np.array([col_cmg.get(nome_cod.get(d_, ''), -1) for d_ in de]),
                         cpa=np.array([col_cmg.get(nome_cod.get(p_, ''), -1) for p_ in pa]),
                         sde=np.array([isb.get(sub_cod.get(d_, '??'), -2) for d_ in de]),
@@ -399,6 +312,7 @@ def main():
     if SC:
         for s in SC['somas']:
             elems.append(dict(nome=s['nome'], tipo='soma', uf_de='', uf_para='', radial=False, n_fora=0, c_fora=0.0,
+                              limite=float('nan'), pot=[0.0, 0.0, 0.0], emergencia=float('nan'),
                               rotulo=f'Soma {s["nome"]}'))
         if SC['suc'] is not None:
             un = SC['suc']['unidade'].lower()
@@ -406,7 +320,8 @@ def main():
             print(f'  custo das somas: cmgsuc em {SC["suc"]["unidade"]} x {fator_suc:g} -> $/MWh')
     i_sem = len(elems)
     elems.append(dict(nome='gargalo sem elemento identificado', tipo='sem', uf_de='', uf_para='', radial=False,
-                      n_fora=0, c_fora=0.0, rotulo='Gargalo sem elemento identificado'))
+                      n_fora=0, c_fora=0.0, limite=float('nan'), pot=[0.0, 0.0, 0.0], emergencia=float('nan'),
+                      rotulo='Gargalo sem elemento identificado'))
     nE = len(elems)
     j_elem = np.array([J_CX if x['tipo'] in CONEXAO else J_SEM if x['tipo'] == 'sem' else J_EL for x in elems])
 
@@ -422,6 +337,7 @@ def main():
     nU = len(us)
     RU = np.zeros((nU, len(RAZOES)))                 # MWh por usina e razão
     UE_k, UE_v = np.zeros(0, np.int64), np.zeros(0)  # MWh por par (elemento, usina): chave = elemento * nU + usina
+    horas_lim = np.zeros(nE)                         # horas x cenários no limite separando preços
     blk_k, blk_v = [], []
 
     def somar(X, quem, idx_elem=None, j_raz=None):
@@ -476,7 +392,7 @@ def main():
                 somar(X, np.arange(len(us)), j_raz=j_raz)
                 raz_m[m - 1, j_raz] += X.sum()
             # circuitos no limite separando preços: (hora, elemento, preço baixo, subsistema baixo, custo)
-            H_, E_, PL_, SL_, C_, LN_, BV_, FS_ = [], [], [], [], [], [], [], []
+            H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_ = [], [], [], [], [], [], [], [], []
             for tipo, ci in CI.items():
                 F = np.abs(bloco(ci['h'], e, c)[:, ci['cols']])
                 with np.errstate(invalid='ignore'):
@@ -492,6 +408,7 @@ def main():
                 LN_.append(np.where(baixo_de, ci['nde'][kk], ci['npa'][kk]))
                 BV_.append(ci['bv'][kk])
                 FS_.append(ci['fs'][kk])
+                CX_.append(ci['cx'][kk])
                 H_.append(hh)
                 E_.append(ci['base'] + kk)
                 PL_.append(np.where(baixo_de, pde, ppa))
@@ -500,9 +417,11 @@ def main():
                 if len(custo_circ) < 200000:
                     custo_circ.extend(np.abs(pde - ppa)[:2000].tolist())
             if H_:
-                H_, E_, PL_, SL_, C_, LN_, BV_, FS_ = (np.concatenate(x) for x in (H_, E_, PL_, SL_, C_, LN_, BV_, FS_))
+                H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_ = (np.concatenate(x) for x in
+                                                            (H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_))
                 o = np.argsort(H_, kind='stable')
-                H_, E_, PL_, SL_, C_, LN_, BV_, FS_ = H_[o], E_[o], PL_[o], SL_[o], C_[o], LN_[o], BV_[o], FS_[o]
+                H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_ = (x[o] for x in (H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_))
+                np.add.at(horas_lim, E_, 1)
                 ini = np.searchsorted(H_, np.arange(nh + 1))
             else:
                 ini = np.zeros(nh + 1, int)
@@ -514,22 +433,19 @@ def main():
                 best_e = np.full(len(q), i_sem)
                 a0, a1 = ini[hh], ini[hh + 1]
                 if a1 > a0:
-                    pl, sl, cc_, ee = PL_[a0:a1], SL_[a0:a1], C_[a0:a1], E_[a0:a1]
-                    Mx = (np.abs(Pp[hh, q][:, None] - pl[None, :]) <= tol) & (s_us[q][:, None] == sl[None, :]) \
-                        & g1[hh, q][:, None]
+                    pl, sl, cc_, ee, cx_ = PL_[a0:a1], SL_[a0:a1], C_[a0:a1], E_[a0:a1], CX_[a0:a1][None, :]
+                    Mx = (np.abs(Pp[hh, q][:, None] - pl[None, :]) <= tol) \
+                        & ((s_us[q][:, None] == sl[None, :]) | cx_) & g1[hh, q][:, None]
                     # v16_3_1: a usina tem de estar ligada pela rede à ponta barata (mesma parte conexa); se o
                     # elemento é radial, a usina e a ponta barata têm de estar no lado de FORA dele (o bolsão
-                    # que o elemento liga à rede principal); usina ou ponta sem nó: só o preço
+                    # que o elemento liga à rede principal); usina ou ponta sem nó: só o preço (menos conexão)
                     if Mx.any():
-                        pq, ln = pn_us[q][:, None], LN_[a0:a1][None, :]
-                        bv_, fs_ = BV_[a0:a1][None, :], FS_[a0:a1][None, :]
-                        liga = compS[pq] == compS[ln]
-                        fora_u = ((tinS[bv_] <= tinS[pq]) & (tinS[pq] <= toutS[bv_])) == fs_
-                        fora_l = ((tinS[bv_] <= tinS[ln]) & (tinS[ln] <= toutS[bv_])) == fs_
-                        rede = liga & ((bv_ < 0) | (fora_u & fora_l))
-                        Mx &= np.where((pq >= 0) & (ln >= 0), rede, True)
+                        Mx &= T.casa(pn_us[q][:, None], LN_[a0:a1][None, :], BV_[a0:a1][None, :],
+                                     FS_[a0:a1][None, :], cx_)
                     if Mx.any():
-                        W = np.where(Mx, cc_[None, :], -1.0)
+                        # a conexão saturada da própria usina vem antes de qualquer outro elemento: o MW a mais
+                        # da usina não sai do bolsão (mesma regra da etapa 14)
+                        W = np.where(Mx, cc_[None, :] + np.where(cx_, 1e12, 0.0), -1.0)
                         k = W.argmax(axis=1)
                         tem = W[np.arange(len(q)), k] > best_c
                         best_c[tem] = W[np.arange(len(q)), k][tem]
@@ -574,7 +490,7 @@ def main():
         w = csv.writer(f)
         w.writerow(['tipo_grupo', 'grupo', 'posicao', 'elemento', 'tipo_elemento', 'classe', 'uf_de', 'uf_para',
                     'MWmed', 'GWh', 'pct_do_vertimento_do_grupo', 'radial', 'barras_do_lado_de_fora',
-                    'carga_media_do_lado_de_fora_MW'])
+                    'carga_media_do_lado_de_fora_MW', 'limite_no_deck', 'potencia_instalada_do_lado_de_fora_MW'])
         for g, nome in enumerate(grupos):
             tot = Rmed[g].sum()
             for r, i in enumerate([i for i in np.argsort(-MWmed[g]) if MWmed[g, i] > 0]):
@@ -582,7 +498,39 @@ def main():
                 w.writerow([tipo_g[g], nome, r + 1, e_['nome'], ROT_TIPO[e_['tipo']], CLASSE[j_elem[i]],
                             e_['uf_de'], e_['uf_para'], round(MWmed[g, i], 3), round(acc[g, i] * k_gwh, 4),
                             round(100 * MWmed[g, i] / tot, 3) if tot > 0 else '', 'sim' if e_['radial'] else 'não',
-                            e_['n_fora'] if e_['radial'] else '', round(e_['c_fora'], 2) if e_['radial'] else ''])
+                            e_['n_fora'] if e_['radial'] else '', round(e_['c_fora'], 2) if e_['radial'] else '',
+                            round(e_['limite'], 1) if e_['limite'] == e_['limite'] else '',
+                            round(sum(e_['pot']), 1) if e_['radial'] else ''])
+    # elementos de conexão: limite do deck x potência instalada do lado de fora (para achar erro no deck)
+    n_us_e = np.bincount(UE_k // nU, minlength=nE) if len(UE_k) else np.zeros(nE, int)
+    cx_idx = [i for i, x in enumerate(elems) if x['tipo'] in CONEXAO]
+    sit_cont = {}
+
+    def situacao(pt, lim_):
+        if lim_ <= 0 or lim_ != lim_:
+            return 'sem limite'
+        r_ = pt / lim_
+        return ('POTÊNCIA ACIMA DO LIMITE: conferir o deck' if r_ > 1.0 + 1e-6 else
+                'potência entre 90% e 100% do limite' if r_ > 0.9 else 'potência abaixo de 90% do limite')
+    with open(os.path.join(saida, 'conexao_limite_x_potencia.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['elemento', 'tipo_elemento', 'uf', 'limite_no_deck', 'limite_emergencia_no_deck',
+                    'potencia_renovavel_MW', 'potencia_hidreletrica_MW', 'potencia_termica_MW', 'potencia_total_MW',
+                    'potencia_sobre_limite_pct', 'situacao', 'pct_das_horas_no_limite', 'vertimento_atribuido_MWmed',
+                    'vertimento_atribuido_GWh', 'usinas_atribuidas', 'barras_do_lado_de_fora',
+                    'carga_media_do_lado_de_fora_MW'])
+        for i in sorted(cx_idx, key=lambda i: (-MWmed[0, i], -sum(elems[i]['pot']) / max(elems[i]['limite'], 1e-9))):
+            e_ = elems[i]
+            pt = sum(e_['pot'])
+            sit = situacao(pt, e_['limite'])
+            sit_cont[sit] = sit_cont.get(sit, 0) + 1
+            w.writerow([e_['nome'], ROT_TIPO[e_['tipo']], e_['uf_de'] if e_['uf_de'] == e_['uf_para'] else
+                        f'{e_["uf_de"]}-{e_["uf_para"]}', round(e_['limite'], 1),
+                        round(e_['emergencia'], 1) if e_['emergencia'] == e_['emergencia'] else '',
+                        *[round(x, 1) for x in e_['pot']], round(pt, 1),
+                        round(100 * pt / e_['limite'], 1) if e_['limite'] > 0 else '', sit,
+                        round(100 * horas_lim[i] / max(n_horas, 1), 2), round(MWmed[0, i], 3),
+                        round(acc[0, i] * k_gwh, 4), int(n_us_e[i]), e_['n_fora'], round(e_['c_fora'], 2)])
     with open(os.path.join(saida, 'motivo_restricao_razao.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['tipo_grupo', 'grupo', 'razao', 'MWmed', 'GWh', 'pct'])
@@ -658,6 +606,8 @@ def main():
             if t > 0:
                 fazer(1 + len(subs) + iu[u], os.path.join(pasta if cx else os.path.join(saida, 'por_estado'),
                                                           f'{pref}_{u}.png'), u, cx)
+    print(f'  {len(cx_idx)} elementos de conexão monitorados (conexao_limite_x_potencia.csv): ' +
+          '; '.join(f'{v} com {k}' for k, v in sorted(sit_cont.items())))
     nomes_r = ['capacidade de conexão', 'confiabilidade com elemento', 'confiabilidade sem elemento', 'energética',
                'operativa']
     print(f'SIN: {br(Rmed[0].sum(), 0)} MWmed vertidos ({alcance}): ' +

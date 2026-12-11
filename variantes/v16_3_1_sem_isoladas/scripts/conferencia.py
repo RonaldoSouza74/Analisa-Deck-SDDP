@@ -268,11 +268,14 @@ def main():
     c14 = ler(J('classificacao_vertimento', 'classificacao_resumo.csv'))
     if t6 is not None and c14 is not None:
         g6 = sum(n(r['gargalo_GWh']) for r in t6 if r['fonte'].startswith('renov'))
-        g14 = sum(n(r['gargalo_rede_GWh']) for r in c14 if r['tipo'] == 'estado' and r['fonte'] == 'ren')
+        g14 = sum(n(r['gargalo_rede_GWh']) + n(r.get('gargalo_conexao_GWh')) for r in c14
+                  if r['tipo'] == 'estado' and r['fonte'] == 'ren')
         R.comparar('D. Etapa 6 x etapa 14', 'gargalo pelo CMO, renovável (estados)', g6, g14, 'etapa 6 (GWh)',
-                   'etapa 14, gargalo de rede (GWh)', 'mesmo critério: CMO da barra mais de 1 $/MWh abaixo do SIN')
+                   'etapa 14, gargalo de rede + conexão (GWh)',
+                   'mesmo critério: CMO da barra mais de 1 $/MWh abaixo do SIN')
         gh6 = sum(n(r['gargalo_GWh']) for r in t6 if r['fonte'].startswith('hidro'))
-        gh14 = sum(n(r['gargalo_rede_GWh']) for r in c14 if r['tipo'] == 'estado' and r['fonte'] == 'hid')
+        gh14 = sum(n(r['gargalo_rede_GWh']) + n(r.get('gargalo_conexao_GWh')) for r in c14
+                   if r['tipo'] == 'estado' and r['fonte'] == 'hid')
         if gh6 or gh14:
             R.comparar('D. Etapa 6 x etapa 14', 'gargalo pelo CMO, hidrelétricas (estados)', gh6, gh14,
                        'etapa 6 (GWh)', 'etapa 14 (GWh)')
@@ -285,11 +288,11 @@ def main():
             rs = [r for r in c14 if r['fonte'] == fonte]
             if not rs:
                 continue
-            pior = max(rs, key=lambda r: abs(n(r['gargalo_rede_GWh']) + n(r['gargalo_soma_circuitos_GWh']) +
-                                             n(r['excesso_GWh']) - n(r['total_GWh'])))
-            R.comparar('E. Etapa 14', f'{rot}: rede + soma + excesso = total (pior grupo: {pior["grupo"]})',
-                       n(pior['gargalo_rede_GWh']) + n(pior['gargalo_soma_circuitos_GWh']) + n(pior['excesso_GWh']),
-                       n(pior['total_GWh']), 'soma das partes (GWh)', 'total (GWh)')
+            partes = (lambda r: n(r.get('gargalo_conexao_GWh')) + n(r['gargalo_rede_GWh']) +  # noqa: E731
+                      n(r['gargalo_soma_circuitos_GWh']) + n(r['excesso_GWh']))
+            pior = max(rs, key=lambda r: abs(partes(r) - n(r['total_GWh'])))
+            R.comparar('E. Etapa 14', f'{rot}: conexão + rede + soma + excesso = total (pior grupo: {pior["grupo"]})',
+                       partes(pior), n(pior['total_GWh']), 'soma das partes (GWh)', 'total (GWh)')
             pior = max(rs, key=lambda r: abs(n(r['excesso_sistema_GWh']) + n(r['restricao_operativa_GWh']) -
                                              n(r['excesso_GWh'])))
             R.comparar('E. Etapa 14', f'{rot}: excesso no sistema + restrição operativa = excesso '
@@ -389,14 +392,20 @@ def main():
                    tot20, es if usou == 'eolica_solar' else todas, 'etapa 20 (GWh)', 'etapa 1 (GWh)')
         if us14 is not None:
             sel = [r for r in us14 if r['fonte'] == 'ren' and (usou == 'todas' or r['tecnologia'] in EOLICA_SOLAR)]
-            el14 = sum(n(r['gargalo_rede_GWh']) + n(r['gargalo_soma_circuitos_GWh']) for r in sel)
+            el14 = sum(n(r['gargalo_rede_GWh']) + n(r['gargalo_soma_circuitos_GWh']) + n(r.get('gargalo_conexao_GWh'))
+                       for r in sel)
+            cx14 = sum(n(r.get('gargalo_conexao_GWh')) for r in sel)
+            cx20 = sum(n(r['GWh']) for r in raz if r['razao'].startswith('Capacidade'))
             en14 = sum(n(r['excesso_sistema_GWh']) for r in sel)
             op14 = sum(n(r['restricao_operativa_GWh']) for r in sel)
             el20 = sum(n(r['GWh']) for r in raz if r['razao'].startswith(('Confiabilidade', 'Capacidade')))
             en20 = sum(n(r['GWh']) for r in raz if r['razao'].startswith('Energ'))
             op20 = sum(n(r['GWh']) for r in raz if r['razao'].startswith('Restri'))
-            R.comparar('I. Etapa 20', 'razão elétrica = etapa 14 (gargalo de rede + soma)', el20, el14, 'etapa 20 (GWh)',
-                       'etapa 14 (GWh)')
+            R.comparar('I. Etapa 20', 'razão elétrica = etapa 14 (gargalo de conexão + rede + soma)', el20, el14,
+                       'etapa 20 (GWh)', 'etapa 14 (GWh)')
+            if us14 and 'gargalo_conexao_GWh' in us14[0]:
+                R.comparar('I. Etapa 20', 'capacidade de conexão = etapa 14 (gargalo de conexão)', cx20, cx14,
+                           'etapa 20 (GWh)', 'etapa 14 (GWh)', 'as duas etapas usam a mesma regra (rede_conexao.py)')
             R.comparar('I. Etapa 20', 'razão energética = etapa 14 (excesso no sistema)', en20, en14, 'etapa 20 (GWh)',
                        'etapa 14 (GWh)')
             R.comparar('I. Etapa 20', 'restrição operativa = etapa 14', op20, op14, 'etapa 20 (GWh)', 'etapa 14 (GWh)')

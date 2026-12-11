@@ -6,7 +6,7 @@ Por isso roda em segundos depois de uma rodada completa da v16:
   classificacao_vertimento\\classificacao_resumo.csv   GWh de cada estado em cada tipo
   classificacao_vertimento\\classificacao_usinas.csv   GWh de cada usina, com estado e tecnologia
 
-Tipos (os mesmos da etapa 14): gargalo de rede (CMO), gargalo por soma de circuitos,
+Tipos (os mesmos da etapa 14): gargalo de conexão, gargalo de rede (CMO), gargalo por soma de circuitos,
 excesso no sistema (CMO do SIN baixo) e restrição operativa (CMO do SIN alto).
 Estado = UF da barra de conexão da usina; média dos cenários; renováveis com a geração distribuída
 (GD solar e outras GD entram como tecnologias; ver INCLUIR_GD em _base.py).
@@ -40,7 +40,8 @@ from _base import pasta_base                                                    
 from _base import TXT_GD_LONGO  # noqa: E402
 from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, FUNDO, TEC_COR, TEC_NOME, plt, np  # noqa: E402
 
-TIPOS = [('gargalo_rede', 'gargalo de rede (CMO)', '#e34948'),
+TIPOS = [('gargalo_conexao', 'gargalo de conexão (radial só de geração)', '#1baf7a'),
+         ('gargalo_rede', 'gargalo de rede de transmissão (CMO)', '#e34948'),
          ('gargalo_soma_circuitos', 'gargalo por soma de circuitos', '#6250d6'),
          ('excesso_sistema', 'excesso no sistema (CMO do SIN baixo)', '#c3c2b7'),
          ('restricao_operativa', 'restrição operativa (CMO do SIN alto)', '#eda100')]
@@ -224,6 +225,8 @@ def mapa_paineis(geo, centro, partes, ordem, nomes, titulo, sub, arq, todos=Fals
     cmap = LinearSegmentedColormap.from_list('v', ['#dbe8f8', '#9cc3ee', '#2a78d6', '#123c73'])
     norm = Normalize(0, vmax)
     fig, axs = plt.subplots(nl, nc, figsize=(7.2 * nc, 6.4 * nl + 0.9), squeeze=False)
+    for j in range(len(ordem), nl * nc):                  # quadro sobrando (nº ímpar de categorias)
+        axs[j // nc][j % nc].axis('off')
     for i, k in enumerate(ordem):
         ax = axs[i // nc][i % nc]
         val = {u: partes[u].get(k, 0) for u in partes}
@@ -251,8 +254,9 @@ def mapa_paineis(geo, centro, partes, ordem, nomes, titulo, sub, arq, todos=Fals
     cb.outline.set_visible(False)
     cb.ax.tick_params(labelsize=8, colors=TEXTO2)
     cb.set_label('GWh vertidos no ano (mesma escala em todos os mapas)', fontsize=8.5, color=TEXTO2)
-    fig.suptitle(titulo, x=0.01, ha='left', fontsize=14, fontweight='bold')
-    fig.text(0.01, 1 - 0.7 / fig.get_figheight(), sub, fontsize=9, color=TEXTO2)
+    fig.suptitle(titulo, x=0.01, y=1 - 0.2 / fig.get_figheight(), ha='left', va='top', fontsize=14,
+                 fontweight='bold')
+    fig.text(0.01, 1 - 0.75 / fig.get_figheight(), sub, fontsize=9, color=TEXTO2)
     fig.subplots_adjust(left=0.01, right=0.99, top=1 - 1.35 / fig.get_figheight(), bottom=0.08, wspace=0.03,
                         hspace=0.12)
     fig.savefig(arq, dpi=120)

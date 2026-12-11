@@ -175,7 +175,7 @@ def main():
     D.imagem('SIN completo: baterias', 'baterias/bateria_SIN.png', lateral=LER_BAT)
     D.imagem('SIN completo: classificação do vertimento em três etapas (CMO ponderado, somas de circuitos, CMO do SIN)',
              'classificacao_vertimento/funil_SIN.png')
-    D.imagem('SIN completo: gargalo de rede, soma de circuitos, excesso e restrição operativa por hora e mês',
+    D.imagem('SIN completo: gargalo de conexão, de rede, soma de circuitos, excesso e restrição operativa por hora e mês',
              'classificacao_vertimento/classificacao_SIN.png')
     D.imagem('SIN completo: vertimento, CMO e linhas por hora do dia', 'gargalo_linhas/por_estado/estado_SIN.png')
     D.imagem('SIN completo: situação de cada hora', 'relacao_gargalo/relacao_SIN.png')
@@ -224,7 +224,7 @@ def main():
                  fonte=f'balanco_subsistema\\balanco_{k}.png', partes=2)
         D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_subsistema', f'bateria_{k}.png'),
                  lateral=LER_BAT, fonte=f'baterias\\por_subsistema\\bateria_{k}.png')
-        D.imagem(f'{onde}: gargalo de rede, soma de circuitos, excesso e restrição operativa',
+        D.imagem(f'{onde}: gargalo de conexão, de rede, soma de circuitos, excesso e restrição operativa',
                  os.path.join(res, 'classificacao_vertimento', 'por_subsistema', f'classificacao_{k}.png'),
                  fonte=f'classificacao_vertimento\\por_subsistema\\classificacao_{k}.png')
         circuitos(pasta_cs, f'{k}_', onde)
@@ -244,7 +244,7 @@ def main():
                  fonte=f'balanco_uf\\balanco_{u}.png', partes=2)
         D.imagem(f'{onde}: baterias', os.path.join(res, 'baterias', 'por_estado', f'bateria_{u}.png'),
                  lateral=LER_BAT, fonte=f'baterias\\por_estado\\bateria_{u}.png')
-        D.imagem(f'{onde}: gargalo de rede, soma de circuitos, excesso e restrição operativa',
+        D.imagem(f'{onde}: gargalo de conexão, de rede, soma de circuitos, excesso e restrição operativa',
                  os.path.join(res, 'classificacao_vertimento', 'por_estado', f'classificacao_{u}.png'),
                  fonte=f'classificacao_vertimento\\por_estado\\classificacao_{u}.png')
         circuitos(pasta_cu, f'{u}_', onde)

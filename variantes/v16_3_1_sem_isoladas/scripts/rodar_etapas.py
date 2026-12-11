@@ -34,7 +34,7 @@ RESUMO_FINAL = """\
   gargalo_subsistema\\ vertimento por gargalo entre subsistemas x excesso, intercambios
   somas_circuitos\\   restricoes de intercambio do deck: limites, horas no limite, permanencia
   estados_vizinhos\\  CMO de cada estado x vizinhos e SIN; fluxo real em cada divisa x capacidade
-  classificacao_vertimento\\ gargalo de rede (CMO ponderado) x soma de circuitos x excesso
+  classificacao_vertimento\\ gargalo de conexao x rede (CMO ponderado) x soma de circuitos x excesso
   diagnostico_hidro\\ hidreletricas que mais vertem: turbina livre, CMO, regras do deck
   diagnostico_termicas\\ termicas: geracao x minimo obrigatorio x requisito de reserva
   graficos_tabelas\\  graficos das tabelas .csv (usinas que mais vertem, CMO por mes e hora...)

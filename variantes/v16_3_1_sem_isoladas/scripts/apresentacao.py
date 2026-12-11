@@ -594,7 +594,8 @@ def main():
         D.texto('Como cada MW vertido é classificado em três etapas', [
             '• 1ª etapa (rede elétrica): o CMO da barra da usina é comparado com o CMO do SIN PONDERADO PELA DEMANDA '
             '(soma do CMO × carga de cada barra ÷ carga total: o preço onde está o consumo). Mais de 1 $/MWh abaixo → '
-            'GARGALO DE REDE.',
+            'GARGALO. Se a usina está presa pela própria conexão (trafo ou linha radial só de geração no limite) → '
+            'GARGALO DE CONEXÃO; senão → GARGALO DE REDE (transmissão).',
             '• Se o CMO não mostra gargalo, a 2ª etapa olha as SOMAS DE CIRCUITOS do deck (EXPN, NNSE→SE, NE→SE...): se '
             'naquela hora alguma soma está no limite (custo marginal da restrição, cmgsuc, diferente de zero) e o estado '
             'da usina está do lado preso dela → GARGALO POR SOMA DE CIRCUITOS.',
@@ -607,11 +608,13 @@ def main():
         sin_ = [r for r in cls if r['tipo'] == 'SIN']
         t_ = sum(fnum(r['total_GWh']) for r in sin_)
         if t_ > 0:
+            gc_ = sum(fnum(r.get('gargalo_conexao_GWh')) for r in sin_)
             g1_ = sum(fnum(r['gargalo_rede_GWh']) for r in sin_)
             g2_ = sum(fnum(r['gargalo_soma_circuitos_GWh']) for r in sin_)
             op_ = sum(fnum(r.get('restricao_operativa_GWh')) for r in sin_)
-            tit = (f'{br(pct(g1_, t_))}% gargalo de rede, {br(pct(g2_, t_), 1)}% soma de circuitos, '
-                   f'{br(pct(t_ - g1_ - g2_ - op_, t_))}% excesso no sistema e {br(pct(op_, t_))}% restrição operativa')
+            tit = (f'{br(pct(gc_, t_), 1)}% gargalo de conexão, {br(pct(g1_, t_))}% gargalo de rede, '
+                   f'{br(pct(g2_, t_), 1)}% soma de circuitos, {br(pct(t_ - gc_ - g1_ - g2_ - op_, t_))}% excesso no '
+                   f'sistema e {br(pct(op_, t_))}% restrição operativa')
         else:
             tit = 'Classificação do vertimento em três etapas'
         D.imagem(tit, 'classificacao_vertimento/funil_SIN.png')
@@ -619,7 +622,7 @@ def main():
         D.imagem('Classificação por subsistema', 'classificacao_vertimento/classificacao_subsistemas.png')
         D.imagem('Classificação por estado', 'classificacao_vertimento/classificacao_estados.png')
         D.imagem('Mapa: tipo de curtailment em cada estado', 'mapas/mapa_tipo_curtailment.png',
-                 notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os quatro tipos da classificação.')
+                 notas='Tamanho da pizza = GWh vertidos no ano no estado; fatias = os tipos da classificação.')
         D.imagem('Mapa: vertimento de cada tipo por estado', 'mapas/mapa_tipo_curtailment_paineis.png', partes=1)
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
         D.imagem('Motivo da restrição por elemento da rede (formato do painel do ONS)',

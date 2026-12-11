@@ -331,3 +331,9 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   `motivo_restricao\conexao`. CSVs novos: `motivo_restricao_usinas.csv` e `motivo_restricao_usinas_por_elemento.csv`.
   Conferência (etapa 21) conta conexão + confiabilidade como razão elétrica e confere a soma das usinas.
 - Pacote `downloads/v16_3_1_sem_isoladas/agregacao_uf_v16_3_1_sem_isoladas.zip`. Testado só no caso sintético.
+- 11/12 (2ª rodada): módulo comum `rede_conexao.py` (Topologia, ConexaoNoLimite, potencia_por_barra). Etapa 14 ganhou a
+  classe "gargalo de conexão" (gargalo_rede_GWh agora é só transmissão; soma dos dois = gargalo antigo); etapa 20 dá
+  prioridade à conexão (mesma regra da 14; conferência confere conexão 14 = 20, fechou 1.200,0 = 1.200,0 GWh no teste).
+  Novo `conexao_limite_x_potencia.csv` (limite do deck x potência instalada do lado de fora; MMGD tem PotIns 0).
+  Mapas (18, 19), apresentação e conferência com as cinco classes. Limitação: elementos em malha ainda casam por
+  preço + mesma parte conexa (sem checar outro elemento no limite no caminho).

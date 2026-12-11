@@ -1,8 +1,9 @@
 PACOTE AGREGACAO_UF - análise por estado das saídas do SDDP
 ===========================================================
 
-VERSÃO v16_3_1 (v16_3 sem áreas isoladas + etapa 20 corrigida + vertimento hora a hora por usina)
-   Igual à v16_3 (com GD e CMO do SIN sem as áreas isoladas), com duas mudanças:
+VERSÃO v16_3_1 (v16_3 sem áreas isoladas + conexão separada da rede nas etapas 14 e 20 + vertimento
+   hora a hora por usina)
+   Igual à v16_3 (com GD e CMO do SIN sem as áreas isoladas), com três mudanças:
    1) Etapa 20 (motivo da restrição por elemento):
       a) Uma linha ou trafo no limite só "prende" uma usina se a barra da usina estiver LIGADA PELA
          REDE à ponta mais barata do elemento. Até a v16_3 bastava ter o mesmo preço (até 1 $/MWh) e o
@@ -22,9 +23,28 @@ VERSÃO v16_3_1 (v16_3 sem áreas isoladas + etapa 20 corrigida + vertimento hor
          barras e carga do lado de fora.
       O total do vertimento e a divisão elétrica/energética/operativa não mudam; muda o elemento
       que recebe cada MWh (e a parte elétrica agora se divide em conexão e rede).
-   2) Etapa 1 e rodar_vertimento_usinas_horario.bat: vertimento de cada usina hora a hora com a barra
+      d) Se a usina está presa pela própria conexão (elemento de conexão no limite, separando preços,
+         com a usina no lado de fora), esse é o motivo dela naquela hora, antes de qualquer outro
+         elemento: o MW a mais da usina não sai do bolsão.
+      e) conexao_limite_x_potencia.csv: cada elemento de conexão monitorado, com o limite do deck e a
+         potência instalada do lado de fora (renovável: cgnd/mgnd; térmica: ctermi/mtermi; hidrelétrica:
+         chidro/mhidro, dividida entre as barras das unidades pelo nº de unidades), a % da potência sobre
+         o limite, a % das horas no limite e o vertimento atribuído. "POTÊNCIA ACIMA DO LIMITE: conferir
+         o deck" aponta onde o limite cadastrado é menor que a potência ligada (possível erro do deck).
+         Potência no fim do ano (com as entradas do ano); limites e rede em 1º de janeiro. A GD (MMGD)
+         tem potência zero no cadastro do deck e não entra na soma.
+   2) Etapa 14 (classificação): o "gargalo de rede" se divide em GARGALO DE CONEXÃO (a mesma regra da
+      etapa 20, no arquivo rede_conexao.py) e GARGALO DE REDE (transmissão). Nos CSVs: coluna nova
+      gargalo_conexao_GWh (e pct_gargalo_conexao, gargalo_conexao_MW_medio); gargalo_rede_GWh passa a ser
+      só o de transmissão (a soma dos dois = o gargalo de rede da v16_3). Funil, gráficos, mapas das
+      etapas 18 e 19, apresentação e conferência mostram as cinco classes. A conferência (etapa 21)
+      confere que a conexão da etapa 14 = a capacidade de conexão da etapa 20.
+   3) Etapa 1 e rodar_vertimento_usinas_horario.bat: vertimento de cada usina hora a hora com a barra
       (vergnd_usina_horario.csv, vergnd_barra_horario.csv, vergnd_usinas_barras.csv), como na v16_2.
-   Para quem já rodou a v16_3: basta rodar de novo a etapa 20 (rodar_motivo_restricao.bat) e a 21.
+   Para quem já rodou a v16_3: rode de novo a partir da etapa 14 (14, 15 a 17 se quiser a apresentação
+   atualizada, 18, 19, 20 e 21). As etapas 1 a 13 não mudam.
+   Limitação que continua: para elementos EM MALHA a etapa 20 ainda casa a usina pelo preço + mesma
+   parte conexa da rede (não confere se há outro elemento no limite no caminho).
 
 VERSÃO v16_3 (v16_2 com GD + CMO do SIN SEM ÁREAS ISOLADAS)
    Igual à v16_2 com GD, mudando só o CMO de referência do SIN usado para separar gargalo de excesso

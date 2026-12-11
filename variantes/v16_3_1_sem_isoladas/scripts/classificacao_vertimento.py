@@ -8,8 +8,12 @@ envetu), em cada hora e cenário do ano:
          soma(CMO da barra x carga da barra) / soma(carga), barras CA com carga (demxba)
          v16_3: sem as áreas isoladas (barras com CMO a mais de 10 $/MWh da mediana das barras na
          hora saem da média; mesma referência e banda da etapa 6, em gargalo_cmo\\referencia_cmo.txt)
-     CMO da barra da usina mais de 1 $/MWh (--tolerancia) abaixo da referência
-         -> GARGALO DE REDE (a energia está presa atrás de linhas no limite)
+     CMO da barra da usina mais de 1 $/MWh (--tolerancia) abaixo da referência -> gargalo, dividido em:
+         GARGALO DE CONEXÃO (v16_3_1): a usina está presa pela própria conexão: um trafo ou linha RADIAL
+             cujo lado de fora só tem geração (coletor/elevador, carga média até --carga-conexao MW) está
+             no limite naquela hora, separando preços, e a usina está do lado de fora com o preço dele.
+             Mesma regra da razão "capacidade de conexão" da etapa 20 (rede_conexao.py);
+         GARGALO DE REDE (de transmissão): o resto (a energia está presa atrás de linhas no limite)
      senão -> segue para a 2ª etapa (pelo CMO não há gargalo)
 
   2ª ETAPA - SOMAS DE CIRCUITOS (restrições de intercâmbio do deck: EXPN, NNSE->SE, RECNE...)
@@ -29,6 +33,9 @@ envetu), em cada hora e cenário do ano:
   (lados pelas pontas dos circuitos da soma, como na etapa 12). É uma aproximação por estado: todas
   as usinas do estado do lado preso contam como atrás da soma.
 
+  Até a v16_3 o gargalo de conexão estava dentro do gargalo de rede; agora gargalo_rede_GWh é só o de
+  transmissão e gargalo_conexao_GWh é a parte da conexão (a soma dos dois = o gargalo de rede antigo).
+
   O gargalo de rede também é contado "com soma de circuitos no limite" quando, além do CMO, alguma
   soma estava no limite com o estado do lado preso (confirmação pelas duas etapas).
 
@@ -46,8 +53,10 @@ Saídas (em <caso>\\resultados_uf\\classificacao_vertimento):
 
 Uso:
   python classificacao_vertimento.py "<pasta do caso>" [--ano 2030] [--tolerancia 1] [--carregamento 99]
+         [--carga-conexao 1]
   python classificacao_vertimento.py "<pasta do caso>" --so-graficos   (refaz só os gráficos dos CSVs)
-Precisa: cmgbus, demxba, vergnd (e, se houver, envetu), sumcir e cmgsuc (.hdr/.bin) na pasta do caso;
+Precisa: cmgbus, demxba, vergnd (e, se houver, envetu), sumcir, cmgsuc, acline_flow e transformer_flow
+(.hdr/.bin; sem os fluxos não separa a conexão) na pasta do caso;
 csumcirc.dat, sumcircelements.dat, sumcircub_b004m.dat, sumcirclb_b004m.dat, hrbmap??.dat, dcirc.dat,
 dtrans.dat e ddcline.dat do deck; e as tabelas barras_uf.csv, usinas_renovaveis_uf.csv e
 conexoes_usinas_uf.csv.
@@ -67,11 +76,14 @@ from somas_circuitos import (ler_somas, ler_membros, mapa_blocos, limites_deck, 
                              limites_sddp, cadastro, descrever_membros, achar_coluna)
 from graficos_uf import ORDEM_UF, REGIAO_DA_UF, MESES, TEXTO, TEXTO2, GRADE, FUNDO, plt, np  # noqa: E402
 
-CLASSES = [('rede', 'gargalo de rede (CMO)', '#e34948'),
+CLASSES = [('conexao', 'gargalo de conexão (trafo/linha radial só de geração)', '#1baf7a'),
+           ('rede', 'gargalo de rede de transmissão (CMO)', '#e34948'),
            ('soma', 'gargalo por soma de circuitos', '#6250d6'),
            ('exc', 'excesso no sistema (CMO do SIN baixo)', '#c3c2b7'),
            ('oper', 'restrição operativa (CMO do SIN alto)', '#eda100')]
-CHAVES = ('gargalo_rede', 'gargalo_soma_circuitos', 'excesso_sistema', 'restricao_operativa')
+CHAVES = ('gargalo_conexao', 'gargalo_rede', 'gargalo_soma_circuitos', 'excesso_sistema', 'restricao_operativa')
+COR = {k: c for k, _, c in CLASSES}
+ESCURAS = ('conexao', 'rede', 'soma')                 # classes com texto branco por cima
 FONTES = {'ren': 'renovável', 'hid': 'hidrelétrico (vertimento turbinável)'}
 
 
@@ -185,6 +197,8 @@ def main():
     p.add_argument('--limite-excesso', type=float, default=20.0,
                    help='3ª etapa: CMO do SIN ($/MWh) até o qual o que sobra é EXCESSO NO SISTEMA; acima, '
                         'RESTRIÇÃO OPERATIVA (padrão 20)')
+    p.add_argument('--carga-conexao', type=float, default=1.0,
+                   help='elemento radial é de CONEXÃO se a carga média do lado de fora da rede é até este valor (MW)')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     p.add_argument('--so-graficos', action='store_true', help='só refaz os gráficos a partir dos CSVs')
@@ -249,6 +263,19 @@ def main():
                       tec=[x[3] for x in us])
     print('Lendo as somas de circuitos do deck e as saídas sumcir/cmgsuc...')
     SC = preparar_somas(a, ufs, subs)
+    # v16_3_1: elementos de conexão (mesma regra da etapa 20)
+    print('Lendo a rede (dcirc, dtrans, elos CC) e os fluxos para separar o gargalo de CONEXÃO...')
+    from gargalo_cmo import Carga
+    from gargalo_linhas import circuitos_do_ano
+    from rede_conexao import Topologia, ConexaoNoLimite, carga_media_por_barra
+    circ = circuitos_do_ano(a.caso, a.ano)
+    T = Topologia(a.caso, a.ano, circ, M['barras'], carga_media_por_barra(Carga(a.caso, cmg, avisar=False), cmg,
+                                                                         estagios[0]), a.carga_conexao)
+    CX = ConexaoNoLimite(a.caso, a.ano, cmg, T, circ, abrir, bloco, tol, frac)
+    for f_ in fontes:
+        PL[f_]['nos'] = np.array([T.no_barra(nb) if nb else -1 for nb in M['nome_barra'][f_]], int)
+    print(f'  {CX.n} elementos de conexão monitorados com limite (radiais, só geração do lado de fora)'
+          + ('' if T.tem_carga else '; sem demxba: conexão = lado de fora com até 5 barras'))
     modo = modo_referencia(a.caso)
     if modo == 'mediana':                      # etapa 14 sempre usa a carga (demxba); só muda a exclusão
         modo = 'demanda'
@@ -258,7 +285,7 @@ def main():
 
     # --- acumuladores --------------------------------------------------------------------------
     # classes: 0 total, 1 rede, 2 rede com soma no limite, 3 soma, 4 excesso
-    NC = 7                     # 5 = excesso no sistema, 6 = restrição operativa (partes do 4 = excesso)
+    NC = 8                     # 5 = excesso no sistema, 6 = restrição operativa (partes do 4 = excesso), 7 = conexão
     tot = {f_: np.zeros((nG, NC)) for f_ in fontes}                  # MWh
     men = {f_: np.zeros((nG, NC, 12)) for f_ in fontes}
     hor = {f_: np.zeros((nG, NC, 24)) for f_ in fontes}
@@ -299,13 +326,15 @@ def main():
                     continue
                 cc = pl['col']
                 g1 = (P[:, np.clip(cc, 0, None)] < ref[:, None] - tol) & (cc >= 0)[None, :]
+                cxm = CX.presas(e, c, P, f_, pl['nos'], cc) & g1 if CX.n else np.zeros_like(g1)
+                g1r = g1 & ~cxm                                                       # gargalo de transmissão
                 pres = np.zeros_like(g1)
                 ok = pl['u'] >= 0
                 pres[:, ok] = PRESO_U[:, pl['u'][ok]]
                 baixo = (ref <= lim_exc)[:, None]                                                # CMO do SIN baixo
                 resto = ~g1 & ~pres
-                X = np.stack([V, V * g1, V * (g1 & pres), V * (~g1 & pres), V * resto, V * (resto & baixo),
-                              V * (resto & ~baixo)])                                               # NC x nh x np
+                X = np.stack([V, V * g1r, V * (g1r & pres), V * (~g1 & pres), V * resto, V * (resto & baixo),
+                              V * (resto & ~baixo), V * cxm])                                      # NC x nh x np
                 usi[f_] += X.sum(axis=1).T
                 XG = X @ pl['IG']                                                                 # NC x nh x nG
                 tot[f_] += XG.sum(axis=1).T
@@ -315,7 +344,7 @@ def main():
                 if SC:
                     # por soma: vertimento (por estado) do lado preso de cada soma nas horas no limite
                     R_u = (V * ~g1) @ _ind_uf(pl, len(ufs))                                       # nh x UF
-                    G_u = (V * g1) @ _ind_uf(pl, len(ufs))
+                    G_u = (V * g1r) @ _ind_uf(pl, len(ufs))
                     for j in range(S):
                         pj = (nsup[:, j:j + 1] * SC['OU'][j][None, :] + ninf[:, j:j + 1] * SC['DU'][j][None, :]) > 0
                         if pj.any():
@@ -327,18 +356,19 @@ def main():
     k_ = 1 / n_cen / 1000                                            # MWh -> GWh por ano (média dos cenários)
     tipo_g = ['SIN'] + ['subsistema'] * len(subs) + ['estado'] * len(ufs)
     cab_cls = ['total_GWh', 'gargalo_rede_GWh', 'gargalo_rede_com_soma_no_limite_GWh', 'gargalo_soma_circuitos_GWh',
-               'excesso_GWh', 'excesso_sistema_GWh', 'restricao_operativa_GWh']
+               'excesso_GWh', 'excesso_sistema_GWh', 'restricao_operativa_GWh', 'gargalo_conexao_GWh']
     with open(os.path.join(saida, 'classificacao_resumo.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['tipo', 'grupo', 'fonte'] + cab_cls + ['pct_gargalo_rede', 'pct_gargalo_soma', 'pct_excesso',
-                                                          'pct_excesso_sistema', 'pct_restricao_operativa'])
+                                                          'pct_excesso_sistema', 'pct_restricao_operativa',
+                                                          'pct_gargalo_conexao'])
         for f_ in fontes:
             for g, nome in enumerate(grupos):
                 x = tot[f_][g] * k_
                 if x[0] <= 1e-6:
                     continue
                 w.writerow([tipo_g[g], nome, f_] + [round(v, 3) for v in x] +
-                           [round(100 * x[i] / x[0], 2) for i in (1, 3, 4, 5, 6)])
+                           [round(100 * x[i] / x[0], 2) for i in (1, 3, 4, 5, 6, 7)])
     with open(os.path.join(saida, 'classificacao_mensal.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['tipo', 'grupo', 'fonte', 'mes'] + cab_cls)
@@ -352,7 +382,8 @@ def main():
         w = csv.writer(f)
         w.writerow(['tipo', 'grupo', 'fonte', 'hora', 'total_MW_medio', 'gargalo_rede_MW_medio',
                     'gargalo_rede_com_soma_no_limite_MW_medio', 'gargalo_soma_circuitos_MW_medio', 'excesso_MW_medio',
-                    'excesso_sistema_MW_medio', 'restricao_operativa_MW_medio', 'cmo_sin_ponderado_quando_excesso'])
+                    'excesso_sistema_MW_medio', 'restricao_operativa_MW_medio', 'gargalo_conexao_MW_medio',
+                    'cmo_sin_ponderado_quando_excesso'])
         for f_ in fontes:
             for g, nome in enumerate(grupos):
                 if tot[f_][g, 0] <= 1e-6:
@@ -390,8 +421,8 @@ def main():
     for f_ in fontes:
         x = tot[f_][0] * k_
         if x[0] > 0:
-            print(f'  SIN, {FONTES[f_]}: {br(x[0])} GWh = gargalo de rede {br(100 * x[1] / x[0], 1)}% + gargalo por '
-                  f'soma de circuitos {br(100 * x[3] / x[0], 1)}% + excesso no sistema {br(100 * x[5] / x[0], 1)}% + '
+            print(f'  SIN, {FONTES[f_]}: {br(x[0])} GWh = gargalo de conexão {br(100 * x[7] / x[0], 1)}% + '
+                  f'gargalo de rede {br(100 * x[1] / x[0], 1)}% + gargalo por soma de circuitos {br(100 * x[3] / x[0], 1)}% + excesso no sistema {br(100 * x[5] / x[0], 1)}% + '
                   f'restrição operativa {br(100 * x[6] / x[0], 1)}%')
     graficos(saida, a.ano)
     print(f'Fim em {time.time() - t0:.0f} s. Resultados em {saida}')
@@ -482,6 +513,7 @@ def funil(res, saida, ano):
     for ax, (f_, rot) in zip(axs[:, 0], paineis):
         rs = [r for r in res if r['tipo'] == 'SIN' and (f_ == 'todas' or r['fonte'] == f_)]
         t = sum(_v(r, 'total_GWh') for r in rs)
+        gc = sum(_v(r, 'gargalo_conexao_GWh') for r in rs)
         g1 = sum(_v(r, 'gargalo_rede_GWh') for r in rs)
         g2 = sum(_v(r, 'gargalo_soma_circuitos_GWh') for r in rs)
         ex = sum(_v(r, 'excesso_sistema_GWh') for r in rs)
@@ -491,13 +523,15 @@ def funil(res, saida, ano):
             continue
         linhas = [('vertimento total', [(t, '#eb6834', 'vertimento total')]),
                   ('1ª etapa: CMO da barra x CMO do SIN\nponderado pela demanda (sem áreas isoladas)',
-                   [(g1, CLASSES[0][2], 'gargalo de rede'), (t - g1, '#e5e4df', 'sem gargalo pelo CMO')]),
+                   [(gc, COR['conexao'], 'gargalo de conexão'), (g1, COR['rede'], 'gargalo de rede'),
+                    (t - g1 - gc, '#e5e4df', 'sem gargalo pelo CMO')]),
                   ('2ª etapa: somas de circuitos no limite\n(para o que não é gargalo pelo CMO)',
-                   [(g1, CLASSES[0][2], 'gargalo de rede'), (g2, CLASSES[1][2], 'gargalo por soma de circuitos'),
-                    (ex + op, '#e5e4df', 'sem gargalo')]),
+                   [(gc, COR['conexao'], 'gargalo de conexão'), (g1, COR['rede'], 'gargalo de rede'),
+                    (g2, COR['soma'], 'gargalo por soma de circuitos'), (ex + op, '#e5e4df', 'sem gargalo')]),
                   (f'3ª etapa: CMO do SIN no momento\n(até {lim:g} $/MWh = sobra energia)',
-                   [(g1, CLASSES[0][2], 'gargalo de rede'), (g2, CLASSES[1][2], 'gargalo por soma de circuitos'),
-                    (ex, CLASSES[2][2], 'excesso no sistema'), (op, CLASSES[3][2], 'restrição operativa')])]
+                   [(gc, COR['conexao'], 'gargalo de conexão'), (g1, COR['rede'], 'gargalo de rede'),
+                    (g2, COR['soma'], 'gargalo por soma de circuitos'),
+                    (ex, COR['exc'], 'excesso no sistema'), (op, COR['oper'], 'restrição operativa')])]
         for i, (nome, partes) in enumerate(linhas):
             y = len(linhas) - 1 - i
             esq = 0
@@ -551,7 +585,7 @@ def ranking(res, tipo, suf, saida, ano):
                 ref = 100 if pct else max(dados[g]['total_GWh'] for g in nomes)
                 if v[i] > 0.07 * ref:
                     ax.text(esq[i] + v[i] / 2, i, br(v[i], 0) + ('%' if pct else ''), ha='center', va='center',
-                            fontsize=7.5, color='white' if k in ('rede', 'soma') else TEXTO)
+                            fontsize=7.5, color='white' if k in ESCURAS else TEXTO)
             esq += v
         ax.set_yticks(y, nomes)
         ax.grid(axis='x', color=GRADE, linewidth=0.6)
@@ -597,11 +631,11 @@ def figura_grupo(t, g, res, hor, men, pasta, ano):
         topo = max(sum(X[k] for k in CHAVES).max(), 1e-9)
         for (k, rot, cor), ch in zip(CLASSES, CHAVES):
             ax.bar(xs, X[ch], bottom=base, color=cor, width=0.8, label=rot, edgecolor=FUNDO, linewidth=0.5,
-                   hatch='//' if k in ('rede', 'soma') else None)
+                   hatch='//' if k in ESCURAS else None)
             for i in range(len(xs)):
                 if X[ch][i] > 0.09 * topo:
                     ax.text(xs[i], base[i] + X[ch][i] / 2, br(X[ch][i]), ha='center', va='center', fontsize=7,
-                            color='white' if k in ('rede', 'soma') else TEXTO, fontweight='bold',
+                            color='white' if k in ESCURAS else TEXTO, fontweight='bold',
                             bbox=dict(boxstyle='round,pad=0.15', fc=cor, ec='none', alpha=0.85))
             base += X[ch]
         for i in range(len(xs)):
@@ -620,8 +654,8 @@ def figura_grupo(t, g, res, hor, men, pasta, ano):
     titulo = 'SIN completo' if t == 'SIN' else (f'Subsistema {g}' if t == 'subsistema' else
                                                 f'{g} ({REGIAO_DA_UF.get(g, "")})')
     pc = (lambda k: br(100 * tt[f'{k}_GWh'] / tt['total_GWh'], 1) if tt['total_GWh'] > 0 else '–')
-    fig.suptitle(f'{titulo} — vertimento {ano}: {br(tt["total_GWh"])} GWh = gargalo de rede {pc("gargalo_rede")}% + '
-                 f'soma de circuitos {pc("gargalo_soma_circuitos")}% + excesso no sistema {pc("excesso_sistema")}% + '
+    fig.suptitle(f'{titulo} — vertimento {ano}: {br(tt["total_GWh"])} GWh = conexão {pc("gargalo_conexao")}% + '
+                 f'gargalo de rede {pc("gargalo_rede")}% + soma de circuitos {pc("gargalo_soma_circuitos")}% + excesso no sistema {pc("excesso_sistema")}% + '
                  f'restrição operativa {pc("restricao_operativa")}%', x=0.01, ha='left', fontsize=11.5,
                  fontweight='bold')
     fig.tight_layout(rect=(0, 0, 1, 0.95))
@@ -641,8 +675,8 @@ def figura_somas(somas, saida, ano):
     ax = axs[0]
     v2 = np.array([_n(r['vertimento_so_pela_soma_GWh']) for r in rs])
     v1 = np.array([_n(r['gargalo_de_rede_coincidente_GWh']) for r in rs])
-    ax.barh(y + 0.2, v2, height=0.38, color=CLASSES[1][2], label='só pela soma de circuitos (o CMO não separou)')
-    ax.barh(y - 0.2, v1, height=0.38, color=CLASSES[0][2], label='gargalo de rede (CMO) na mesma hora')
+    ax.barh(y + 0.2, v2, height=0.38, color=COR['soma'], label='só pela soma de circuitos (o CMO não separou)')
+    ax.barh(y - 0.2, v1, height=0.38, color=COR['rede'], label='gargalo de rede (CMO) na mesma hora')
     for i in range(len(rs)):
         ax.text(v2[i], i + 0.2, f' {br(v2[i], 1)}', va='center', fontsize=7.5, color=TEXTO2)
         ax.text(v1[i], i - 0.2, f' {br(v1[i], 1)}', va='center', fontsize=7.5, color=TEXTO2)

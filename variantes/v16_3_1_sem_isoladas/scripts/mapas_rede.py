@@ -14,7 +14,7 @@ estimada aparece com contorno tracejado e circuito com alguma ponta estimada apa
 
 Saídas em <caso>\\resultados_uf\\mapas_rede:
   mapa_rede_SIN.png                barras com vertimento renovável (tamanho = GWh no ano; cor = tipo que
-                                   mais pesou: gargalo de rede, soma de circuitos, excesso no sistema ou
+                                   mais pesou: gargalo de conexão, de rede, soma de circuitos, excesso no sistema ou
                                    restrição operativa) e os circuitos mais carregados (cor = % das horas
                                    no limite); à direita, as listas numeradas das barras e dos circuitos
   mapa_rede_SIN_hidro.png          o mesmo para o vertimento turbinável das hidrelétricas
@@ -38,7 +38,8 @@ from _base import pasta_base                                                    
 from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, plt, np                           # noqa: E402
 from gargalo_linhas import circuitos_do_ano                                        # noqa: E402
 
-TIPOS = [('gargalo_rede', 'gargalo de rede (CMO)', '#e34948'),
+TIPOS = [('gargalo_conexao', 'gargalo de conexão (radial só de geração)', '#1baf7a'),
+         ('gargalo_rede', 'gargalo de rede de transmissão (CMO)', '#e34948'),
          ('gargalo_soma_circuitos', 'gargalo por soma de circuitos', '#6250d6'),
          ('excesso_sistema', 'excesso no sistema (CMO do SIN baixo)', '#a3a29a'),
          ('restricao_operativa', 'restrição operativa (CMO do SIN alto)', '#eda100')]
