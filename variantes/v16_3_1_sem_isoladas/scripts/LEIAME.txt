@@ -3,7 +3,7 @@ PACOTE AGREGACAO_UF - análise por estado das saídas do SDDP
 
 VERSÃO v16_3_1 (v16_3 sem áreas isoladas + conexão separada da rede nas etapas 14 e 20 + vertimento
    hora a hora por usina)
-   Igual à v16_3 (com GD e CMO do SIN sem as áreas isoladas), com três mudanças:
+   Igual à v16_3 (com GD e CMO do SIN sem as áreas isoladas), com quatro mudanças:
    1) Etapa 20 (motivo da restrição por elemento):
       a) Uma linha ou trafo no limite só "prende" uma usina se a barra da usina estiver LIGADA PELA
          REDE à ponta mais barata do elemento. Até a v16_3 bastava ter o mesmo preço (até 1 $/MWh) e o
@@ -43,8 +43,14 @@ VERSÃO v16_3_1 (v16_3 sem áreas isoladas + conexão separada da rede nas etapa
       (vergnd_usina_horario.csv, vergnd_barra_horario.csv, vergnd_usinas_barras.csv), como na v16_2.
    Para quem já rodou a v16_3: rode de novo a partir da etapa 14 (14, 15 a 17 se quiser a apresentação
    atualizada, 18, 19, 20 e 21). As etapas 1 a 13 não mudam.
-   Limitação que continua: para elementos EM MALHA a etapa 20 ainda casa a usina pelo preço + mesma
-   parte conexa da rede (não confere se há outro elemento no limite no caminho).
+   4) Etapa 20, elementos EM MALHA: a usina só é atribuída ao elemento se estiver na mesma ILHA DE PREÇO
+      da ponta barata naquela hora (barras ligadas por circuitos com o mesmo CMO, até 1 $/MWh, nas duas
+      pontas; sem atravessar outro circuito que separa preços). Recalculada a cada hora e cenário, só
+      com numpy (cerca de 1 ms por hora: uns 10 minutos a mais num ano com 100 cenários).
+      --ilha-preco nao volta ao critério anterior (preço igual + mesma parte da rede).
+      Não muda a classificação gargalo x excesso (etapas 6, 9 e 14), o CMO de referência do SIN, a
+      conexão nem os totais: muda só QUAL elemento recebe cada MWh. Onde nenhum elemento no limite
+      está na ilha da usina, o MWh vai para "sem elemento identificado".
 
 VERSÃO v16_3 (v16_2 com GD + CMO do SIN SEM ÁREAS ISOLADAS)
    Igual à v16_2 com GD, mudando só o CMO de referência do SIN usado para separar gargalo de excesso

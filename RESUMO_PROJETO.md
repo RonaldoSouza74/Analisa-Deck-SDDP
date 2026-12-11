@@ -337,3 +337,7 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   Novo `conexao_limite_x_potencia.csv` (limite do deck x potência instalada do lado de fora; MMGD tem PotIns 0).
   Mapas (18, 19), apresentação e conferência com as cinco classes. Limitação: elementos em malha ainda casam por
   preço + mesma parte conexa (sem checar outro elemento no limite no caminho).
+- 11/12 (3ª rodada): etapa 20 com ILHA DE PREÇO por hora para elementos em malha (componentes conexas do grafo só com
+  circuitos de |ΔCMO| ≤ tol, numpy puro `rede_conexao.componentes`, ~0,7 ms/hora; `--ilha-preco nao` volta ao anterior).
+  Não muda classificação, referência, conexão nem totais. No teste sintético: elementos por usina (mediana) 64 → 4;
+  "sem elemento identificado" 0,4% → 16,2% (preços sintéticos aleatórios fragmentam as ilhas; conferir no caso real).

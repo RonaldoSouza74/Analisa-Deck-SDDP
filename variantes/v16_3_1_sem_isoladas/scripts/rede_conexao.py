@@ -95,6 +95,25 @@ def pontes(n, arestas):
     return np.array(tin, int), np.array(tout, int), np.array(comp, int), filho
 
 
+def componentes(n, u, v):
+    """Partes conexas do grafo (n nós, arestas u-v), só com numpy: rótulo = menor nó da parte."""
+    lab = np.arange(n)
+    while True:
+        lu, lv = lab[u], lab[v]
+        m = np.minimum(lu, lv)
+        novo = lab.copy()
+        np.minimum.at(novo, lu, m)
+        np.minimum.at(novo, lv, m)
+        while True:
+            nn = novo[novo]
+            if (nn == novo).all():
+                break
+            novo = nn
+        if (novo == lab).all():
+            return lab
+        lab = novo
+
+
 class Topologia:
     """Grafo da rede no início do ano: circuitos em operação (dcirc/dtrans, monitorados ou não) + elos CC.
 
@@ -108,6 +127,8 @@ class Topologia:
         nos = sorted({x for par in ar_cod for x in par} | set(self.cod_nome.values()))
         self.ino = {x: i for i, x in enumerate(nos)}
         self.tin, self.tout, self.comp, self.filho = pontes(len(nos), [(self.ino[u], self.ino[v]) for u, v in ar_cod])
+        self.eu = np.array([self.ino[u] for u, _ in ar_cod], int)          # pontas de cada circuito (nós)
+        self.ev = np.array([self.ino[v] for _, v in ar_cod], int)
         self.aresta = {k: i for i, k in enumerate(chaves)}
         self.n_nos, self.n_circ, self.n_dc = len(nos), len(ar_cod), len(dc)
         self.tem_carga = carga_nome is not None
@@ -126,6 +147,23 @@ class Topologia:
         # versões com uma posição extra no fim: índice -1 = "sem nó"
         self.tinS, self.toutS, self.compS = (np.append(x, v) for x, v in ((self.tin, 0), (self.tout, -1),
                                                                          (self.comp, -9)))
+
+    def colunas_cmg(self, cmg):
+        """Coluna do cmgbus de cada nó (-1 = barra sem CMO)."""
+        col = {n: i for i, n in enumerate(cmg['nomes'])}
+        nome = {c: n for n, c in self.cod_nome.items()}
+        inv = {i: c for c, i in self.ino.items()}
+        return np.array([col.get(nome.get(inv[i], ''), -1) for i in range(self.n_nos)], int)
+
+    def ilhas_de_preco(self, preco_no, tol):
+        """Ilha de preço da hora: barras ligadas por circuitos com CMO igual (até tol) nas duas pontas, ou seja,
+        sem atravessar um circuito que separa preços. preco_no: CMO de cada nó (nan = sem CMO, liga).
+        Devolve o rótulo da ilha de cada nó (com uma posição extra no fim para o índice -1)."""
+        pu, pv = preco_no[self.eu], preco_no[self.ev]
+        with np.errstate(invalid='ignore'):
+            k = ~(np.abs(pu - pv) > tol)
+        lab = componentes(self.n_nos, self.eu[k], self.ev[k])
+        return np.append(lab, -7)
 
     def no_barra(self, nome_barra):
         return self.ino.get(self.cod_nome.get(nome_barra, -1), -1)

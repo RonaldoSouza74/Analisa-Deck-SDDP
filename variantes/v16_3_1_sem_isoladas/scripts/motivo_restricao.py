@@ -20,8 +20,10 @@ Para cada usina, hora e cenário do ano (só as tecnologias escolhidas; padrão:
          ponta mais barata do circuito, (b) as duas estão no mesmo subsistema e (c) v16_3_1: a barra da
          usina está LIGADA PELA REDE à ponta mais barata. Para um elemento RADIAL (que, se aberto,
          divide a rede em duas partes) a usina e a ponta barata têm de estar no lado de FORA dele (a
-         parte menor, o "bolsão" que ele liga à rede principal); para um elemento em malha, na mesma
-         parte conexa da rede. Assim o trafo elevador de uma hidrelétrica
+         parte menor, o "bolsão" que ele liga à rede principal); para um elemento em MALHA, na mesma
+         ILHA DE PREÇO da hora: as barras ligadas à ponta barata por circuitos com o mesmo CMO (até
+         1 $/MWh) nas duas pontas, sem atravessar outro circuito que separa preços (--ilha-preco nao
+         volta ao critério só de preço + mesma parte da rede). Assim o trafo elevador de uma hidrelétrica
          (lado do gerador radial, só com a hidrelétrica) não "prende" mais eólicas e solares distantes
          que só tinham o mesmo preço;
          custo = diferença de CMO entre as pontas ($/MWh);
@@ -164,7 +166,7 @@ def figura(titulo, sub, elems, valores, razoes, total, arq, top=30, conexao=Fals
     fig.suptitle(titulo, x=0.01, y=0.985, ha='left', fontsize=14, fontweight='bold')
     fig.text(0.01, 0.935, sub, fontsize=8.5, color=TEXTO2)
     fig.text(0.01, 0.01, 'Cada MWh vertido tem um único motivo: o elemento no limite de maior custo que prende a '
-             'usina naquela hora (linha/trafo: mesmo preço da ponta mais barata e ligada a ela pela rede, custo = '
+             'usina naquela hora (linha/trafo: mesma ilha de preço da ponta mais barata, ligada a ela pela rede, custo = '
              'diferença de CMO; soma de circuitos: estado no lado preso, custo = cmgsuc).\nConexão = trafo ou linha '
              'radial cujo lado de fora da rede só tem geração (coletor/elevador). Os valores podem ser somados. '
              'Simulação do SDDP (rede e limites do deck do PDE), não a operação real. % = parte do vertimento total '
@@ -188,12 +190,16 @@ def main():
                    help='quando a usina está presa por mais de um elemento: o de maior custo (padrão), sempre o '
                         'circuito, ou sempre a soma de circuitos')
     p.add_argument('--estados', type=int, default=12, help='gráficos dos N estados com mais vertimento')
+    p.add_argument('--ilha-preco', choices=['sim', 'nao'], default='sim',
+                   help='sim (padrão): em elemento em malha, a usina tem de estar na mesma ilha de preço da ponta '
+                        'barata naquela hora; nao: só preço igual e mesma parte da rede (como antes, mais rápido)')
     p.add_argument('--carga-conexao', type=float, default=1.0,
                    help='elemento radial é de CONEXÃO se a carga média do lado de fora da rede é até este valor (MW)')
     p.add_argument('--tabelas', default=pasta_base())
     p.add_argument('--saida')
     a = p.parse_args()
     a.caso = a.caso.strip().strip('"')
+    a.ilha_preco = a.ilha_preco == 'sim'
     tol, frac, lim_exc = a.tolerancia, a.carregamento / 100, a.limite_excesso
     saida = a.saida or os.path.join(a.caso, 'resultados_uf', 'motivo_restricao')
     os.makedirs(os.path.join(saida, 'por_estado'), exist_ok=True)
@@ -255,6 +261,8 @@ def main():
     if not T.tem_carga:
         print('  AVISO: sem demxba: elemento radial é de conexão se o lado de fora da rede tem até 5 barras')
     pn_us = np.array([T.no_barra(nb) for nb in nb_us], int)
+    col_no = T.colunas_cmg(cmg)
+    tempo_ilha = [0.0, 0]
     print(f'  rede: {T.n_nos} barras, {T.n_circ} circuitos em operação ({T.n_dc} elos CC), {T.n_partes} partes '
           f'conexas, {len(T.filho)} circuitos radiais')
     if (pn_us < 0).any():
@@ -442,6 +450,17 @@ def main():
                     if Mx.any():
                         Mx &= T.casa(pn_us[q][:, None], LN_[a0:a1][None, :], BV_[a0:a1][None, :],
                                      FS_[a0:a1][None, :], cx_)
+                    # elemento em malha: a usina tem de estar na mesma ILHA DE PREÇO da ponta barata naquela
+                    # hora (ligada a ela por circuitos com o mesmo CMO nas duas pontas)
+                    malha = (BV_[a0:a1] < 0)[None, :]
+                    if a.ilha_preco and (Mx & malha).any():
+                        t_ilha = time.time()
+                        IL = T.ilhas_de_preco(np.where(col_no >= 0, P[hh, np.clip(col_no, 0, None)], np.nan), tol)
+                        tempo_ilha[0] += time.time() - t_ilha
+                        tempo_ilha[1] += 1
+                        pq, ln = pn_us[q][:, None], LN_[a0:a1][None, :]
+                        mesma = IL[pq] == IL[ln]
+                        Mx &= ~malha | np.where((pq >= 0) & (ln >= 0), mesma, True)
                     if Mx.any():
                         # a conexão saturada da própria usina vem antes de qualquer outro elemento: o MW a mais
                         # da usina não sai do bolsão (mesma regra da etapa 14)
@@ -622,6 +641,8 @@ def main():
         print(f'  maiores elementos de {nm}:')
         for i in top5:
             print(f'    {elems[i]["rotulo"]}: {br(MWmed[0, i], 1)} MWmed')
+    if tempo_ilha[1]:
+        print(f'  ilhas de preço: {tempo_ilha[1]} horas x cenários, {tempo_ilha[0]:.0f} s')
     print(f'Fim em {time.time() - t0:.0f} s. {len(feitos)} gráficos em {saida}')
 
 
