@@ -317,3 +317,17 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   `copiar_partes.py` (memória em `copiados_winscp.txt`; completo = mesmo tamanho e mesma data da origem). O usuário segue
   com a primeira versão (sem /Z, só tamanho): em queda de energia, apagar o .bin com data diferente da origem e rodar de novo.
 
+
+## Variante v16_3_1 sem isoladas (11/12/2026)
+- Base: `variantes/v16_3_sem_isoladas/scripts` do branch `claude/v16_3-sem-isoladas` (v16_2 com GD + CMO do SIN sem áreas
+  isoladas) + saída horária por usina (agrega/`rodar_vertimento_usinas_horario.bat`, como na v16_2) + etapa 20 corrigida.
+- Motivo: slide 16 da apresentação 2030 x 2036 mostrava o trafo elevador da UHE Paulo Afonso (PAF3-B/PAF1-1UHE013, 67 MVA,
+  barra do gerador radial) como maior restrição (175 MWmed) de eólicas/solares: artefato do casamento só por preço
+  (mesmo CMO + mesmo subsistema) e da escolha pelo maior ΔCMO.
+- Correção (`motivo_restricao.py`): topologia da rede (dcirc/dtrans em operação + elos CC), busca de pontes (circuitos
+  radiais). Linha/trafo só prende a usina se ela está na mesma parte conexa da ponta barata e, se radial, ambas no lado
+  de fora (parte menor). Classe nova "capacidade de conexão" = radial com carga do lado de fora ≤ 1 MW (`--carga-conexao`).
+  Razões: conexão, confiabilidade com elemento, sem elemento, energética, operativa. Gráficos de conexão em
+  `motivo_restricao\conexao`. CSVs novos: `motivo_restricao_usinas.csv` e `motivo_restricao_usinas_por_elemento.csv`.
+  Conferência (etapa 21) conta conexão + confiabilidade como razão elétrica e confere a soma das usinas.
+- Pacote `downloads/v16_3_1_sem_isoladas/agregacao_uf_v16_3_1_sem_isoladas.zip`. Testado só no caso sintético.
