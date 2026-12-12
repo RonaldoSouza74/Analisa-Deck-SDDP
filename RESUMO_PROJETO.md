@@ -90,6 +90,15 @@ Atualizado em 29/11/2026 (etapa 13 — estado × vizinhos; etapa 12 — somas de
   Biomassa (PCT/PBI/PRS), PCH), 176 hidrelétricas, 255 térmicas. Ligação à barra por `busconnection.dat`;
   hidrelétricas grandes e 55 térmicas ligam pelas **unidades geradoras** (`hydrounit??.dat`,
   `thermunit??.dat`). 146 renováveis estão em barra de UF diferente da UF do nome (divisa).
+- **Potência instalada ao longo do horizonte:** o cadastro base (`cgnd??.dat`, `ctermi??.dat`, `chidro??.dat`) não
+  basta; as usinas entram e mudam de potência pelos arquivos de modificação (`mgnd??.dat` com a data na 1ª coluna;
+  `mtermi??.dat`/`mhidro??.dat` com linhas `MOD: dd/mm/aaaa`). **A MMGD tem PotIns 0 no `cgnd`**, mas nos `mgnd` tem
+  potência **mês a mês** de 2025 a 2040 (MMGD e OMGD); eólicas/UFV entram em 2024–2029; expansão indicativa (ENE, PSE,
+  PSU, USE, PBI, PRS) com linhas anuais 2028–2039. No deck `estudo_perdas_2025`, MMGD total: 0 MW só no cgnd; 39,2 GW
+  (31/12/2025), 59,1 GW (31/12/2030), 76,4 GW (31/12/2035). `rede_conexao.potencia_por_barra(caso, ano)` já aplica as
+  modificações até 31/12 do ano. Agregação e classificação não usam a potência: usam vergnd/CMO do SDDP, que já
+  simulou cada mês com as modificações. (Correção de 12/12/2026: antes este resumo dizia, errado, que a MMGD tinha
+  PotIns 0 no deck.)
 - **Renováveis — dados de entrada:** `hgndhr.dat` = histórico horário 1981–2022 de 75 estações (eólicas,
   solares, GD) usado para gerar cenários (`gndforh.dat`: 10 cenários × 8.760 h × 75 estações);
   `hrrenw.dat` = perfis horários fixos (um cenário, 2025–2039) de 228 estações (PCH, biomassa, GD, etc.).
@@ -334,7 +343,8 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
 - 11/12 (2ª rodada): módulo comum `rede_conexao.py` (Topologia, ConexaoNoLimite, potencia_por_barra). Etapa 14 ganhou a
   classe "gargalo de conexão" (gargalo_rede_GWh agora é só transmissão; soma dos dois = gargalo antigo); etapa 20 dá
   prioridade à conexão (mesma regra da 14; conferência confere conexão 14 = 20, fechou 1.200,0 = 1.200,0 GWh no teste).
-  Novo `conexao_limite_x_potencia.csv` (limite do deck x potência instalada do lado de fora; MMGD tem PotIns 0).
+  Novo `conexao_limite_x_potencia.csv` (limite do deck x potência instalada do lado de fora, em 31/12 do ano estudado:
+  cadastro base + modificações até a data, ver seção 5; a MMGD entra com a potência dos `mgnd??.dat`).
   Mapas (18, 19), apresentação e conferência com as cinco classes. Limitação: elementos em malha ainda casam por
   preço + mesma parte conexa (sem checar outro elemento no limite no caminho).
 - 11/12 (3ª rodada): etapa 20 com ILHA DE PREÇO por hora para elementos em malha (componentes conexas do grafo só com
