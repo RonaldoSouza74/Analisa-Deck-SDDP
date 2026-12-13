@@ -3,7 +3,7 @@ PACOTE AGREGACAO_UF - análise por estado das saídas do SDDP
 
 VERSÃO v16_3_1 (v16_3 sem áreas isoladas + conexão separada da rede nas etapas 14 e 20 + vertimento
    hora a hora por usina)
-   Igual à v16_3 (com GD e CMO do SIN sem as áreas isoladas), com quatro mudanças:
+   Igual à v16_3 (com GD e CMO do SIN sem as áreas isoladas), com estas mudanças:
    1) Etapa 20 (motivo da restrição por elemento):
       a) Uma linha ou trafo no limite só "prende" uma usina se a barra da usina estiver LIGADA PELA
          REDE à ponta mais barata do elemento. Até a v16_3 bastava ter o mesmo preço (até 1 $/MWh) e o
@@ -42,6 +42,22 @@ VERSÃO v16_3_1 (v16_3 sem áreas isoladas + conexão separada da rede nas etapa
       confere que a conexão da etapa 14 = a capacidade de conexão da etapa 20.
    3) Etapa 1 e rodar_vertimento_usinas_horario.bat: vertimento de cada usina hora a hora com a barra
       (vergnd_usina_horario.csv, vergnd_barra_horario.csv, vergnd_usinas_barras.csv), como na v16_2.
+   5) Etapa 19 (mapas da rede, slides "onde verte e circuitos mais carregados"): os circuitos se dividem em
+      REDE e CONEXÃO de usina. A lista REDE mostra os elementos que mais prendem eólica e solar, pelo
+      vertimento que a etapa 20 ATRIBUIU a cada um (MWmed, com a parte da GD), e a % das horas no limite;
+      a lista CONEXÃO mostra os elevadores/coletores que mais ficam no limite, marcados UHE, UTE ou REN
+      (renováveis: eólica, solar, PCH, biomassa, GD) pela maior potência instalada atrás deles. No mapa, conexão = quadrado ou traço tracejado. Na lista de
+      barras aparece a parte do vertimento que é da GD. Antes, o "vertimento coincidente" (vertimento do
+      estado nas horas em que o circuito estava no limite) era só coincidência, não causa.
+      Como os mapas usam o resultado da etapa 20, a etapa 20 refaz os mapas da etapa 19 no fim
+      (--sem-mapas desliga). Rodando só a etapa 19 sem a 20, os mapas saem como na v16_3.
+   6) Etapa 20: motivo_restricao_gd.csv com a parte da GD em cada razão e por tecnologia (a GD solar já
+      entra no padrão "eólica e fotovoltaica"; --tecnologias todas inclui também as outras GD).
+   7) rodar_comparar_versoes.bat (comparar_versoes.py): compara a classificação (etapa 14) da v16_3 com a
+      da v16_3_1 no mesmo caso: total, gargalo (v16_3 rede = v16_3_1 conexão + rede), soma, excesso e
+      operativa no SIN, subsistemas e estados, e a parte da GD em cada classe. Passos: G = guardar a
+      classificação da v16_3 (antes da etapa 14 da v16_3_1); rodar a etapa 14 da v16_3_1; C = comparar.
+      Resultado em resultados_uf\comparacao_v16_3_x_v16_3_1.
    Para quem já rodou a v16_3: rode de novo a partir da etapa 14 (14, 15 a 17 se quiser a apresentação
    atualizada, 18, 19, 20 e 21). As etapas 1 a 13 não mudam.
    4) Etapa 20, elementos EM MALHA: a usina só é atribuída ao elemento se estiver na mesma ILHA DE PREÇO

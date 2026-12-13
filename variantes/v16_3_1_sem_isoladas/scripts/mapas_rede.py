@@ -3,6 +3,18 @@
 Só lê CSVs que as outras etapas já gravaram e o cadastro da rede do deck; não abre nenhum .bin:
   classificacao_vertimento\\classificacao_usinas.csv  vertimento de cada usina por tipo (etapa 14)
   gargalo_linhas\\circuitos_no_limite.csv             % das horas no limite de cada circuito (etapa 7)
+  motivo_restricao\\motivo_restricao_elementos.csv, motivo_restricao_usinas_por_elemento.csv e
+  conexao_limite_x_potencia.csv (etapa 20)           vertimento renovável ATRIBUÍDO a cada circuito (MWmed,
+                                                     com a parte da GD) e quais são de CONEXÃO de usina
+
+v16_3_1: os circuitos são separados em
+  REDE     linhas e trafos da rede; a lista mostra os que mais prendem eólica e solar (MWmed que a etapa 20
+           atribuiu a eles), com a % das horas no limite;
+  CONEXÃO  trafo ou linha radial só de geração (elevador/coletor), marcado como de hidrelétrica, térmica ou
+           renovável (REN) pela potência instalada atrás dele; a lista mostra os que mais ficam no limite.
+  No mapa, os de conexão aparecem como quadrados (ou traço tracejado). A etapa 20 refaz estes mapas no fim;
+  sem a etapa 20, os mapas saem como antes (só a % das horas no limite).
+  Nas barras, a parte do vertimento que é da geração distribuída (GD) aparece na lista.
   usinas_renovaveis_uf.csv, conexoes_usinas_uf.csv   barra de cada usina (tabelas do pacote)
   barras_uf.csv                                      estado e coordenadas de cada barra (gcbus.dat do deck)
   dcirc/mcirc/dtrans/mtrans.dat do deck              barras de cada ponta dos circuitos
@@ -34,7 +46,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base import pasta_base                                                      # noqa: E402
+from _base import pasta_base, eh_gd                                               # noqa: E402
 from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, plt, np                           # noqa: E402
 from gargalo_linhas import circuitos_do_ano                                        # noqa: E402
 
@@ -165,18 +177,48 @@ def barras_com_vertimento(usinas, ren, hid, fonte):
         if barra is None:
             sem += 1
             continue
-        x = d.setdefault(barra, dict({k: 0.0 for k, _, _ in TIPOS}, total=0.0, n_usinas=0))
+        x = d.setdefault(barra, dict({k: 0.0 for k, _, _ in TIPOS}, total=0.0, n_usinas=0, gd=0.0))
         for k, _, _ in TIPOS:
             x[k] += n(r.get(f'{k}_GWh'))
         x['total'] += n(r.get('total_GWh'))
         x['n_usinas'] += 1
+        if eh_gd(r['usina'], r.get('tecnologia', '')):
+            x['gd'] += n(r.get('total_GWh'))
     if sem:
         print(f'  AVISO: {sem} usinas ({fonte}) sem barra nas tabelas: ficam fora do mapa')
     return d
 
 
-def circuitos_carregados(rs, circ, pos):
-    """Circuitos monitorados com limite, com a posição das duas pontas, do mais ao menos carregado."""
+def ler_etapa20(res):
+    """{nome do circuito: dict(mw, mw_gd, classe, fonte_cx)} a partir dos CSVs da etapa 20 (None se não rodou).
+    classe: 'conexao' ou 'rede'; fonte_cx: hidrelétrica, térmica, renovável (cgnd: eólica, solar, PCH, biomassa,
+    GD) ou sem potência no deck."""
+    pasta = os.path.join(res, 'motivo_restricao')
+    el = ler(os.path.join(pasta, 'motivo_restricao_elementos.csv'))
+    cx = ler(os.path.join(pasta, 'conexao_limite_x_potencia.csv'))
+    if el is None or cx is None:
+        return None
+    info = collections.defaultdict(lambda: dict(mw=0.0, mw_gd=0.0, classe='rede', fonte_cx=''))
+    for r in el:
+        if r.get('tipo_grupo') == 'SIN':
+            info[r['elemento']]['mw'] = n(r['MWmed'])
+    for r in ler(os.path.join(pasta, 'motivo_restricao_usinas_por_elemento.csv')) or []:
+        if eh_gd(r.get('usina', ''), r.get('tecnologia', '')):
+            info[r['elemento']]['mw_gd'] += n(r['MWmed'])
+    for r in cx:
+        pr, ph, pt = n(r.get('potencia_renovavel_MW')), n(r.get('potencia_hidreletrica_MW')), n(r.get('potencia_termica_MW'))
+        fonte = ('sem potência no deck' if pr + ph + pt <= 0 else
+                 max((('hidrelétrica', ph), ('térmica', pt), ('renovável', pr)), key=lambda t: t[1])[0])
+        info[r['elemento']].update(classe='conexao', fonte_cx=fonte)
+    return info
+
+
+ROT_FONTE = {'hidrelétrica': 'UHE', 'térmica': 'UTE', 'renovável': 'REN', 'sem potência no deck': 'sem pot.'}
+
+
+def circuitos_carregados(rs, circ, pos, e20=None):
+    """Circuitos monitorados com limite, com a posição das duas pontas, do mais ao menos carregado (com a
+    classe e o vertimento atribuído pela etapa 20, se ela já rodou)."""
     tipo_deck = {'linha': 'linha', 'transformador': 'trafo', 'trafo': 'trafo'}
     lista = []
     for r in rs:
@@ -189,6 +231,9 @@ def circuitos_carregados(rs, circ, pos):
         lista.append(dict(r, de=c['de'], para=c['para'], x1=p1[0], y1=p1[1], x2=p2[0], y2=p2[1],
                           estimada=p1[2] != 'deck' or p2[2] != 'deck',
                           pct=n(r['pct_horas_no_limite']), vert=n(r.get('vertimento_gargalo_coincidente_GWh'))))
+        x = e20.get(r['nome']) if e20 is not None and r['nome'] in e20 else None
+        lista[-1].update(mw=x['mw'] if x else (0.0 if e20 is not None else None), mw_gd=x['mw_gd'] if x else 0.0,
+                         classe=x['classe'] if x else 'rede', fonte_cx=x['fonte_cx'] if x else '')
     lista.sort(key=lambda r: (-r['pct'], -r['vert']))
     return lista
 
@@ -205,7 +250,18 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
         B = {b: v for b, v in B.items() if uf_barra.get(b) == uf}
         C = [c for c in C if c.get('uf_de') == uf or c.get('uf_para') == uf]
     B = {b: v for b, v in B.items() if b in pos and v['total'] > 0}
-    C = C[:n_circ]
+    # listas: com a etapa 20, REDE pelos MWmed atribuídos e CONEXÃO pela % das horas no limite; sem ela, como antes
+    tem20 = any(c.get('mw') is not None for c in C)
+    if tem20:
+        L_rede = sorted([c for c in C if c['classe'] == 'rede' and c['mw'] > 0.005], key=lambda c: (-c['mw'], -c['pct']))[:5]
+        # conexão SEM potência instalada atrás (ex.: compensador síncrono) não é conexão de usina: fica fora da lista
+        L_cx = [c for c in C if c['classe'] == 'conexao' and c['fonte_cx'] != 'sem potência no deck'][:4]
+    else:
+        L_rede, L_cx = C[:10], []
+    rot = {id(c): f'C{i + 1}' for i, c in enumerate(L_rede)}
+    rot.update({id(c): f'U{i + 1}' for i, c in enumerate(L_cx)})
+    ids = {id(c) for c in C[:n_circ]} | set(rot)
+    C = [c for c in C if id(c) in ids]
     fig = plt.figure(figsize=(16, 10.5))
     ax = fig.add_axes([0.0, 0.03, 0.62, 0.86])
     fundo(ax, geo, uf)
@@ -230,11 +286,13 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
     for i in range(len(C) - 1, -1, -1):
         c = C[i]
         lw = 1.2 + 3.3 * c['pct'] / 100
+        cx = c.get('classe') == 'conexao'
         if np.hypot(c['x2'] - c['x1'], c['y2'] - c['y1']) < curto:
-            ax.scatter((c['x1'] + c['x2']) / 2, (c['y1'] + c['y2']) / 2, marker='D', s=30 + 70 * c['pct'] / 100,
-                       color=cmap(norm(c['pct'])), edgecolors='white', linewidths=0.6, zorder=5)
+            ax.scatter((c['x1'] + c['x2']) / 2, (c['y1'] + c['y2']) / 2, marker='s' if cx else 'D',
+                       s=(24 if cx else 30) + 70 * c['pct'] / 100, color=cmap(norm(c['pct'])),
+                       edgecolors=TEXTO if cx else 'white', linewidths=0.8 if cx else 0.6, zorder=5)
         else:
-            ax.plot([c['x1'], c['x2']], [c['y1'], c['y2']], color=cmap(norm(c['pct'])),
+            ax.plot([c['x1'], c['x2']], [c['y1'], c['y2']], color=cmap(norm(c['pct'])), ls='--' if cx else '-',
                     lw=lw * (0.6 if c['estimada'] else 1), solid_capstyle='round', zorder=5, alpha=0.95)
     usados = []                                          # rótulos já postos: empilha os que caem no mesmo lugar
 
@@ -242,9 +300,9 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
         perto = sum(1 for (u, v) in usados if abs(u - x) < 0.6 * escala and abs(v - y) < 0.6 * escala)
         usados.append((x, y))
         return perto * 11
-    for i, c in enumerate(C[:10]):
+    for c in L_rede + L_cx:
         dy = desloc((c['x1'] + c['x2']) / 2, (c['y1'] + c['y2']) / 2)
-        ax.annotate(f'C{i + 1}', ((c['x1'] + c['x2']) / 2, (c['y1'] + c['y2']) / 2), xytext=(6, -10 - dy),
+        ax.annotate(rot[id(c)], ((c['x1'] + c['x2']) / 2, (c['y1'] + c['y2']) / 2), xytext=(6, -10 - dy),
                     textcoords='offset points', fontsize=7.5, fontweight='bold', color='white', zorder=8,
                     bbox=dict(boxstyle='round,pad=0.18', fc=cmap(norm(c['pct'])), ec='white', lw=0.6))
     # barras: tamanho = GWh; cor = tipo que mais pesou
@@ -267,16 +325,19 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
     la.axis('off')
     hs = [Line2D([], [], marker='o', ls='', color=c_, markersize=8, label=nm) for _, nm, c_ in TIPOS]
     hs += [Line2D([], [], marker='D', ls='', color=CIRC_CMAP[2], markersize=6,
-                  label='transformador ou circuito curto (cor = % das horas no limite)')]
+                  label='transformador ou circuito curto da REDE (cor = % das horas no limite)')]
+    if tem20:
+        hs += [Line2D([], [], marker='s', ls='--', color=CIRC_CMAP[2], markeredgecolor=TEXTO, markersize=6,
+                      label='CONEXÃO de usina: quadrado ou traço tracejado (radial só de geração)')]
     la.legend(handles=hs, loc='upper left', bbox_to_anchor=(0, 1.0), fontsize=7.8, frameon=False, ncol=1,
               title='Barra: cor = tipo de vertimento que mais pesou; tamanho = GWh', title_fontsize=8,
               alignment='left')
-    cax = fig.add_axes([0.635, 0.735, 0.22, 0.011])
+    cax = fig.add_axes([0.635, 0.725, 0.22, 0.011])
     cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation='horizontal')
     cb.outline.set_visible(False)
     cb.ax.tick_params(labelsize=7.5, colors=TEXTO2)
     cb.set_label('Circuito: % das horas do ano no limite (traço mais grosso = mais horas)', fontsize=7.8, color=TEXTO2)
-    y = 0.77
+    y = 0.745
     la.text(0, y, 'Barras que mais vertem (GWh no ano)', fontsize=10, fontweight='bold', color=TEXTO, va='top')
     y -= 0.032
     if B:
@@ -285,38 +346,71 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
             k = max(TIPOS, key=lambda t: v[t[0]])
             la.text(0, y + 0.004, '●', color=k[2], fontsize=10, va='top')
             est = '' if pos[b][2] == 'deck' else ' *'
+            gd = f', GD {br(100 * v["gd"] / v["total"])}%' if v.get('gd', 0) > 0 and v['total'] > 0 else ''
             la.text(0.03, y, f'B{i + 1}  {nome_barra.get(b, b)} ({uf_barra.get(b, "?")}){est}: {br(v["total"], 1)} GWh, '
-                    f'{v["n_usinas"]} usina{"s" if v["n_usinas"] > 1 else ""}', fontsize=7.6, color=TEXTO, va='top')
-            y -= 0.024
+                    f'{v["n_usinas"]} usina{"s" if v["n_usinas"] > 1 else ""}{gd}', fontsize=7.6, color=TEXTO, va='top')
+            y -= 0.022
     else:
         la.text(0, y, 'nenhuma barra com vertimento', fontsize=8, color=TEXTO2, va='top')
         y -= 0.03
     y -= 0.015
-    la.text(0, y, 'Circuitos mais carregados (% das horas no limite)', fontsize=10, fontweight='bold', color=TEXTO,
-            va='top')
-    y -= 0.032
-    for i, c in enumerate(C[:10]):
+
+    def item(c, linha2):
+        nonlocal y
         est = ' *' if c['estimada'] else ''
         nome = c['nome'] if len(c['nome']) <= 38 else c['nome'][:37] + '…'
-        la.text(0, y, f'C{i + 1}  {nome} ({c.get("uf_de", "?")}–{c.get("uf_para", "?")}){est}', fontsize=7.6,
+        tag = f' [{ROT_FONTE.get(c["fonte_cx"], "")}]' if c.get('classe') == 'conexao' else ''
+        la.text(0, y, f'{rot[id(c)]}  {nome} ({c.get("uf_de", "?")}–{c.get("uf_para", "?")}){est}{tag}', fontsize=7.6,
                 color=TEXTO, va='top')
-        la.text(0.04, y - 0.02, f'{br(c["pct"], 1)}% das horas no limite; vertimento coincidente {br(c["vert"])} GWh',
+        la.text(0.04, y - 0.019, linha2, fontsize=7.2, color=TEXTO2, va='top')
+        y -= 0.04
+
+    def atrib(c):
+        if not c['mw']:
+            return 'nenhum vertimento renovável atribuído'
+        gd = f' (GD {br(c["mw_gd"], 1)})' if c['mw_gd'] > 0.05 else ''
+        return f'{br(c["mw"], 1)} MWmed atribuídos{gd}'
+    if tem20:
+        la.text(0, y, 'REDE: elementos que mais prendem eólica e solar', fontsize=10, fontweight='bold', color=TEXTO,
+                va='top')
+        la.text(0, y - 0.022, 'MWmed de vertimento atribuído pela etapa 20 (no SIN) e % das horas no limite',
                 fontsize=7.2, color=TEXTO2, va='top')
-        y -= 0.042
-    if not C:
-        la.text(0, y, 'nenhum circuito monitorado no limite', fontsize=8, color=TEXTO2, va='top')
+        y -= 0.05
+        for c in L_rede:
+            item(c, f'{atrib(c)}; {br(c["pct"], 1)}% das horas no limite')
+        if not L_rede:
+            la.text(0, y, 'nenhum circuito de rede com vertimento atribuído', fontsize=8, color=TEXTO2, va='top')
+            y -= 0.03
+        y -= 0.01
+        la.text(0, y, 'CONEXÃO de usina mais tempo no limite', fontsize=10, fontweight='bold', color=TEXTO, va='top')
+        y -= 0.032
+        for c in L_cx:
+            item(c, f'{br(c["pct"], 1)}% das horas no limite; {atrib(c)}')
+        if not L_cx:
+            la.text(0, y, 'nenhum elemento de conexão no limite', fontsize=8, color=TEXTO2, va='top')
+    else:
+        la.text(0, y, 'Circuitos mais carregados (% das horas no limite)', fontsize=10, fontweight='bold', color=TEXTO,
+                va='top')
+        y -= 0.032
+        for c in L_rede:
+            item(c, f'{br(c["pct"], 1)}% das horas no limite; vertimento coincidente {br(c["vert"])} GWh')
+        if not C:
+            la.text(0, y, 'nenhum circuito monitorado no limite', fontsize=8, color=TEXTO2, va='top')
     fig.suptitle(titulo, x=0.01, y=0.975, ha='left', fontsize=14, fontweight='bold')
     fig.text(0.01, 0.93, sub, fontsize=8.5, color=TEXTO2)
-    fig.text(0.01, 0.008, 'Tamanho da barra = GWh vertidos no ano (média dos cenários). * = posição estimada pelas barras '
-             'vizinhas na rede (contorno tracejado; circuito em traço fino), pois o gcbus.dat do deck não tem a '
-             'coordenada dela. Circuitos: só os monitorados com limite.', fontsize=7.3, color=TEXTO2)
+    fig.text(0.01, 0.008, 'Tamanho da barra = GWh vertidos no ano (média dos cenários); GD = parte da geração '
+             'distribuída. * = posição estimada pelas barras vizinhas na rede (contorno tracejado; circuito em traço '
+             'fino), pois o gcbus.dat do deck não tem a coordenada dela. Circuitos: só os monitorados com limite.' +
+             ('\nMWmed atribuídos (etapa 20): cada MWh vertido vai para um único elemento; as somas de circuitos '
+              '(EXPNE, NE→SE...) não aparecem no mapa: estão no gráfico motivo_restricao. Conexão: UHE, UTE ou REN '
+              '(renováveis: eólica, solar, PCH, biomassa, GD) = fonte da maior potência instalada atrás do elemento.' if tem20 else ''), fontsize=7.3, color=TEXTO2)
     fig.savefig(arq, dpi=120)
     plt.close(fig)
     return len(B), len(C)
 
 
 # ----------------------------------------------------------------------------
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('caso')
     p.add_argument('--ano', type=int, default=2030)
@@ -324,7 +418,7 @@ def main():
     p.add_argument('--circuitos', type=int, default=30, help='quantos circuitos mais carregados desenhar (padrão 30)')
     p.add_argument('--estados', type=int, default=10, help='mapas aproximados dos N estados com mais vertimento')
     p.add_argument('--deck', help='pasta do deck (padrão: a do caso)')
-    a = p.parse_args()
+    a = p.parse_args(argv)
     caso = a.caso.strip().strip('"')
     res = achar_resultados(caso, os.path.join('classificacao_vertimento', 'classificacao_usinas.csv'))
     if res is None:
@@ -361,7 +455,11 @@ def main():
     if rs_c is None:
         print('  AVISO: sem gargalo_linhas\\circuitos_no_limite.csv (etapa 7): mapas só com as barras')
         rs_c = []
-    C = circuitos_carregados(rs_c, circ, pos)
+    e20 = ler_etapa20(res)
+    if e20 is None:
+        print('  AVISO: sem os resultados da etapa 20 (motivo_restricao): circuitos sem a separação rede/conexão e '
+              'sem o vertimento atribuído. A etapa 20 refaz estes mapas no fim.')
+    C = circuitos_carregados(rs_c, circ, pos, e20)
     feitos = []
     sub = 'Média dos cenários. Barras: vertimento das usinas ligadas a cada barra (etapa 14). Circuitos: % das horas ' \
           'do ano no limite (etapa 7).'
@@ -395,23 +493,27 @@ def main():
     with open(os.path.join(saida, 'barras_vertimento_mapa.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['fonte', 'codigo_barra', 'nome_barra', 'uf', 'lon', 'lat', 'posicao', 'n_usinas', 'total_GWh'] +
-                   [f'{k}_GWh' for k, _, _ in TIPOS])
+                   [f'{k}_GWh' for k, _, _ in TIPOS] + ['GD_GWh'])
         for fonte, B in (('ren', B_ren), ('hid', B_hid)):
             for b in sorted(B, key=lambda x: -B[x]['total']):
                 v = B[b]
                 p_ = pos.get(b, ('', '', 'sem posição'))
                 w.writerow([fonte, b, nome_barra.get(b, ''), uf_barra.get(b, ''),
                             round(p_[0], 5) if p_[0] != '' else '', round(p_[1], 5) if p_[1] != '' else '', p_[2],
-                            v['n_usinas'], round(v['total'], 3)] + [round(v[k], 3) for k, _, _ in TIPOS])
+                            v['n_usinas'], round(v['total'], 3)] + [round(v[k], 3) for k, _, _ in TIPOS] +
+                           [round(v.get('gd', 0), 3)])
     with open(os.path.join(saida, 'circuitos_mapa.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['tipo', 'nome', 'uf_de', 'uf_para', 'barra_de', 'barra_para', 'lon_de', 'lat_de', 'lon_para',
-                    'lat_para', 'posicao', 'pct_horas_no_limite', 'carregamento_max_pct', 'vertimento_coincidente_GWh'])
+                    'lat_para', 'posicao', 'pct_horas_no_limite', 'carregamento_max_pct', 'vertimento_coincidente_GWh',
+                    'classe', 'fonte_da_conexao', 'vertimento_atribuido_MWmed', 'atribuido_GD_MWmed'])
         for c in C:
             w.writerow([c['tipo'], c['nome'], c.get('uf_de', ''), c.get('uf_para', ''), c['de'], c['para'],
                         round(c['x1'], 5), round(c['y1'], 5), round(c['x2'], 5), round(c['y2'], 5),
                         'estimada' if c['estimada'] else 'deck', round(c['pct'], 2),
-                        n(c.get('carregamento_max_pct')), round(c['vert'], 3)])
+                        n(c.get('carregamento_max_pct')), round(c['vert'], 3),
+                        c.get('classe', '') if c.get('mw') is not None else '', c.get('fonte_cx', ''),
+                        round(c['mw'], 3) if c.get('mw') is not None else '', round(c.get('mw_gd', 0), 3)])
     feitos += ['barras_vertimento_mapa.csv', 'circuitos_mapa.csv']
     print(f'Pronto: {len(feitos)} arquivos em {saida}')
     for x in feitos:

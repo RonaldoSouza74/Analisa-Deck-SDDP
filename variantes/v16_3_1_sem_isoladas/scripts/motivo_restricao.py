@@ -51,6 +51,9 @@ Saídas em <caso>\\resultados_uf\\motivo_restricao:
                                           com a classe (conexão ou rede) e se o elemento é radial
   motivo_restricao_usinas.csv             cada usina: vertimento por razão e o elemento que mais a prende
   motivo_restricao_usinas_por_elemento.csv  cada elemento: as usinas atribuídas a ele (para conferir)
+  motivo_restricao_gd.csv                 contribuição da geração distribuída (GD) em cada razão e por tecnologia
+  conexao_limite_x_potencia.csv           elementos de conexão: limite do deck x potência instalada atrás
+No fim, refaz os mapas da rede (etapa 19), que mostram o vertimento atribuído aqui a cada circuito.
   motivo_restricao_razao.csv              MWmed e GWh por razão, por grupo
   motivo_restricao_mensal_SIN.csv         MWmed do SIN por razão, mês a mês
 
@@ -70,7 +73,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base import pasta_base, INCLUIR_GD                                          # noqa: E402
+from _base import pasta_base, INCLUIR_GD, eh_gd                                   # noqa: E402
 from agrega_saidas_uf import mes_ano, ids_subsistemas                             # noqa: E402
 from gargalo_cmo import (abrir, bloco, ler_tab, mapear_usinas, Carga, cmo_referencia,  # noqa: E402
                          modo_referencia, banda_referencia)
@@ -193,6 +196,7 @@ def main():
     p.add_argument('--ilha-preco', choices=['sim', 'nao'], default='sim',
                    help='sim (padrão): em elemento em malha, a usina tem de estar na mesma ilha de preço da ponta '
                         'barata naquela hora; nao: só preço igual e mesma parte da rede (como antes, mais rápido)')
+    p.add_argument('--sem-mapas', action='store_true', help='não refaz os mapas da rede (etapa 19) no fim')
     p.add_argument('--carga-conexao', type=float, default=1.0,
                    help='elemento radial é de CONEXÃO se a carga média do lado de fora da rede é até este valor (MW)')
     p.add_argument('--tabelas', default=pasta_base())
@@ -589,6 +593,22 @@ def main():
             w.writerow([e_['nome'], ROT_TIPO[e_['tipo']], CLASSE[j_elem[ue_e[i]]], round(tot_e[ue_e[i]], 3),
                         us[u][0], us[u][3], us[u][2], nb_us[u], round(UEm[i], 3), round(UE_v[i] * k_gwh, 4),
                         round(100 * UEm[i] / tot_e[ue_e[i]], 2) if tot_e[ue_e[i]] > 0 else ''])
+    # contribuição da geração distribuída (GD) em cada razão e por tecnologia
+    tec_u = np.array([x[3] for x in us])
+    gd_u = np.array([eh_gd(x[0], x[3]) for x in us], bool)
+    with open(os.path.join(saida, 'motivo_restricao_gd.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['razao', 'total_MWmed', 'GD_MWmed', 'pct_GD', 'nao_GD_MWmed'] +
+                   [f'{t}_MWmed' for t in sorted(set(tec_u))])
+        for j, (k, rot, _) in enumerate(RAZOES + [('total', 'Total', '')]):
+            col = RUm.sum(axis=1) if k == 'total' else RUm[:, j]
+            tt, gd = col.sum(), col[gd_u].sum()
+            w.writerow([rot, round(tt, 3), round(gd, 3), round(100 * gd / tt, 2) if tt > 0 else '', round(tt - gd, 3)] +
+                       [round(col[tec_u == t].sum(), 3) for t in sorted(set(tec_u))])
+    tot_gd, tot_all = RUm[gd_u].sum(), RUm.sum()
+    if tot_all > 0:
+        print(f'  geração distribuída (GD): {br(tot_gd, 0)} MWmed de {br(tot_all, 0)} ({br(100 * tot_gd / tot_all, 1)}%); '
+              f'na razão elétrica: {br(RUm[gd_u][:, [J_CX, J_EL, J_SEM]].sum(), 0)} MWmed  (motivo_restricao_gd.csv)')
     with open(os.path.join(saida, 'motivo_restricao_mensal_SIN.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['mes'] + [f'{k}_MWmed' for k, _, _ in RAZOES])
@@ -644,6 +664,15 @@ def main():
     if tempo_ilha[1]:
         print(f'  ilhas de preço: {tempo_ilha[1]} horas x cenários, {tempo_ilha[0]:.0f} s')
     print(f'Fim em {time.time() - t0:.0f} s. {len(feitos)} gráficos em {saida}')
+    # os mapas da rede (etapa 19) usam o vertimento atribuído aqui: refaz os mapas
+    if not a.saida and not a.sem_mapas:
+        print('')
+        print('Refazendo os mapas da rede (etapa 19) com o vertimento atribuído a cada circuito...')
+        try:
+            import mapas_rede
+            mapas_rede.main([a.caso, '--ano', str(a.ano), '--tabelas', a.tabelas])
+        except Exception as ex:                                         # os resultados da etapa 20 já estão gravados
+            print(f'  AVISO: os mapas da rede não foram refeitos ({ex}). Rode o rodar_mapas_rede.bat.')
 
 
 if __name__ == '__main__':

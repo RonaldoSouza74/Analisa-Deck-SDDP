@@ -1,7 +1,9 @@
 @echo off
 chcp 65001 > nul
 rem Mapas da rede: barras com vertimento e circuitos mais carregados (etapa 19).
-rem So le os CSVs das etapas 7 e 14 e a rede do deck (nao le os .bin): leva menos de um minuto.
+rem So le os CSVs das etapas 7, 14 e 20 e a rede do deck (nao le os .bin): leva menos de um minuto.
+rem v16_3_1: circuitos separados em REDE e CONEXAO de usina, com o vertimento atribuido pela etapa 20.
+rem A etapa 20 ja refaz estes mapas no fim; use este .bat so para refazer os mapas.
 rem Rode depois das outras etapas. Deixe este arquivo na mesma pasta dos scripts .py e de dois cliques nele.
 
 cd /d "%~dp0"

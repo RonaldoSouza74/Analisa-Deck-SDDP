@@ -351,3 +351,8 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   circuitos de |ΔCMO| ≤ tol, numpy puro `rede_conexao.componentes`, ~0,7 ms/hora; `--ilha-preco nao` volta ao anterior).
   Não muda classificação, referência, conexão nem totais. No teste sintético: elementos por usina (mediana) 64 → 4;
   "sem elemento identificado" 0,4% → 16,2% (preços sintéticos aleatórios fragmentam as ilhas; conferir no caso real).
+- 13/12: etapa 19 (mapas_rede) separa circuitos em REDE (lista pelos MWmed atribuídos na etapa 20, com GD) e CONEXÃO de
+  usina (lista pela % de horas no limite, marcada UHE/UTE/REN pela potência atrás; compensador síncrono sem potência
+  fica fora); conexão no mapa = quadrado/tracejado; barras com % de GD. A etapa 20 refaz os mapas no fim
+  (`--sem-mapas`), e grava `motivo_restricao_gd.csv`. Novo `comparar_versoes.py` + `rodar_comparar_versoes.bat`
+  (G = guardar classificação v16_3, C = comparar com v16_3_1, com a GD por classe): no teste 335 OK de 335.

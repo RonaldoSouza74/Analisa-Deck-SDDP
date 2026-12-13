@@ -73,7 +73,7 @@ def etapas(caso, res, ano, est):
          [caso] + a),
         (17, 'Graficos das tabelas (.csv)', 'graficos_tabelas.py', [caso] + a),
         (18, 'Mapas: vertimento por estado, tipo de curtailment e tecnologia', 'mapas_vertimento.py', [caso] + a),
-        (19, 'Mapas da rede: barras com vertimento e circuitos mais carregados', 'mapas_rede.py', [caso] + a),
+        (19, 'Mapas da rede: barras com vertimento e circuitos (a etapa 20 refaz no fim)', 'mapas_rede.py', [caso] + a),
         (20, 'Motivo da restricao por elemento: rede e conexao (formato ONS, MWmed)', 'motivo_restricao.py', [caso] + a),
         (21, 'Conferencia automatica dos resultados', 'conferencia.py', [caso] + a),
     ]
