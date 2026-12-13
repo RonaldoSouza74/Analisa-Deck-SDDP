@@ -31,8 +31,9 @@ VERSÃO v16_3_1 (v16_3 sem áreas isoladas + conexão separada da rede nas etapa
          chidro/mhidro, dividida entre as barras das unidades pelo nº de unidades), a % da potência sobre
          o limite, a % das horas no limite e o vertimento atribuído. "POTÊNCIA ACIMA DO LIMITE: conferir
          o deck" aponta onde o limite cadastrado é menor que a potência ligada (possível erro do deck).
-         Potência no fim do ano (com as entradas do ano); limites e rede em 1º de janeiro. A GD (MMGD)
-         tem potência zero no cadastro do deck e não entra na soma.
+         Potência em 31/12 do ano: cadastro base (cgnd, ctermi, chidro) + modificações até a data (mgnd,
+         mtermi, mhidro); a GD (MMGD/OMGD) tem potência 0 no cgnd mas entra pela potência mês a mês dos
+         mgnd. Limites e rede em 1º de janeiro.
    2) Etapa 14 (classificação): o "gargalo de rede" se divide em GARGALO DE CONEXÃO (a mesma regra da
       etapa 20, no arquivo rede_conexao.py) e GARGALO DE REDE (transmissão). Nos CSVs: coluna nova
       gargalo_conexao_GWh (e pct_gargalo_conexao, gargalo_conexao_MW_medio); gargalo_rede_GWh passa a ser
