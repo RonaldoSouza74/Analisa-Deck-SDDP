@@ -627,11 +627,28 @@ def main():
         D.imagem('Mapa: tipo do vertimento turbinável das hidrelétricas', 'mapas/mapa_tipo_curtailment_hidro.png')
         D.imagem('Motivo da restrição por elemento da rede (formato do painel do ONS)',
                  'motivo_restricao/motivo_restricao_SIN.png',
-                 notas='Cada MWh vertido tem um único motivo (o elemento no limite de maior custo que prende a usina); '
-                       'os valores em MWmed podem ser somados. Simulação do SDDP, não a operação real.')
-        D.imagem('Mapa da rede: onde verte e circuitos mais carregados', 'mapas_rede/mapa_rede_SIN.png',
-                 notas='Barras com vertimento (tamanho = GWh; cor = tipo que mais pesou) e os circuitos monitorados mais '
-                       'carregados (% das horas no limite). Posições com * são estimadas pelas barras vizinhas na rede.')
+                 notas='Cada MWh vertido tem um único motivo: o elemento no limite que prende a usina, ligado a ela pela '
+                       'rede (mesma ilha de preço; elemento radial: a usina tem de estar atrás dele). Os valores em MWmed '
+                       'podem ser somados. Simulação do SDDP, não a operação real.')
+        D.imagem('Restrição por capacidade de conexão (trafo ou linha radial só de geração)',
+                 'motivo_restricao/conexao/motivo_conexao_SIN.png',
+                 notas='Conexão = elevador/coletor ou linha exclusiva das usinas no limite, com a usina atrás dele. Fica '
+                       'separada da confiabilidade da rede. Limite do deck x potência instalada: '
+                       'motivo_restricao\\conexao_limite_x_potencia.csv.')
+        nota_rede = ('Barras com vertimento (tamanho = GWh; cor = tipo que mais pesou; GD = parte da geração '
+                     'distribuída). REDE: elementos que mais prendem eólica e solar (MWmed atribuído pela etapa 20). '
+                     'CONEXÃO de usina (quadrado ou tracejado): elevadores/coletores mais tempo no limite, marcados '
+                     'UHE, UTE ou REN. Posições com * são estimadas pelas barras vizinhas na rede.')
+        D.imagem('Mapa da rede: onde verte e circuitos mais carregados', 'mapas_rede/mapa_rede_SIN.png', notas=nota_rede)
+        # mapas da rede dos estados que mais vertem (os 4 primeiros)
+        bm = ler_csv(os.path.join(res, 'mapas_rede', 'barras_vertimento_mapa.csv')) or []
+        por_uf = collections.Counter()
+        for r in bm:
+            if r.get('fonte') == 'ren':
+                por_uf[r.get('uf', '')] += fnum(r.get('total_GWh'))
+        for u, _ in por_uf.most_common(4):
+            if u:
+                D.imagem(f'Mapa da rede: {u}', f'mapas_rede/por_estado/mapa_rede_{u}.png', notas=nota_rede)
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
 
     # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
