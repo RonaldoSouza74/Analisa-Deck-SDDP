@@ -1,0 +1,2 @@
+# os .bat ficam com CR+LF tambem no repositorio: com LF o cmd.exe perde a posicao no arquivo e pula etapas
+*.bat -text
