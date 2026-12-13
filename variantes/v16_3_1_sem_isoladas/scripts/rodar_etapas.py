@@ -1,4 +1,4 @@
-"""Roda as 21 etapas do rodar_tudo.bat em sequência (chamado pelo rodar_tudo.bat, depois das perguntas).
+"""Roda as 22 etapas do rodar_tudo.bat em sequência (chamado pelo rodar_tudo.bat, depois das perguntas).
 
 Por que existe (v16_3): o cmd.exe não carrega o .bat inteiro; depois de cada comando ele reabre o
 arquivo e continua da posição (em bytes) onde parou. Na rodada de 2036 de 10/12/2026 ele perdeu essa
@@ -8,7 +8,7 @@ antes, para a memória ser devolvida ao fim de cada etapa), na ordem, e a rodada
 der erro. O log continua o mesmo (log_rodar_tudo.txt).
 
 Uso (o rodar_tudo.bat já chama assim):
-  python rodar_etapas.py --caso "<pasta do caso>" --ano 2036 [--estagios "2 13"] [--inicio 1]
+  python rodar_etapas.py --caso "<pasta do caso>" --ano 2036 [--estagios "2 13"] [--inicio 1] [--horas "18-22"]
   python rodar_etapas.py ... --listar     (só mostra as etapas que rodariam, sem rodar)
 """
 import argparse
@@ -18,6 +18,8 @@ import subprocess
 import sys
 
 PASTA = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, PASTA)
+from _base import periodos_do_caso, gravar_periodos, ler_periodos, HORAS_PADRAO  # noqa: E402
 
 RESUMO_FINAL = """\
   log_rodar_tudo.txt tudo o que apareceu nesta janela (para enviar em caso de duvida)
@@ -42,6 +44,7 @@ RESUMO_FINAL = """\
   mapas_rede\\        mapas da rede: barras com vertimento e circuitos mais carregados
   motivo_restricao\\  motivo da restricao por elemento da rede (formato do painel do ONS, MWmed)
   conferencia\\       conferencia automatica: conferencia.txt diz OK / ATENCAO / FALHOU para cada verificacao
+  periodos\\          graficos dos slides nas horas escolhidas (uma pasta por hora ou faixa de horas)
   limites_uf.csv     capacidade de exportacao/importacao por estado"""
 
 
@@ -76,6 +79,7 @@ def etapas(caso, res, ano, est):
         (19, 'Mapas da rede: barras com vertimento e circuitos (a etapa 20 refaz no fim)', 'mapas_rede.py', [caso] + a),
         (20, 'Motivo da restricao por elemento: rede e conexao (formato ONS, MWmed)', 'motivo_restricao.py', [caso] + a),
         (21, 'Conferencia automatica dos resultados', 'conferencia.py', [caso] + a),
+        (22, 'Graficos dos slides nas horas escolhidas', 'graficos_periodos.py', [caso] + a),
     ]
 
 
@@ -87,6 +91,8 @@ def main():
     p.add_argument('--inicio', type=int, default=1)
     p.add_argument('--log', default=None, help='padrão: <caso>\\resultados_uf\\log_rodar_tudo.txt')
     p.add_argument('--listar', action='store_true', help='só mostra as etapas que rodariam')
+    p.add_argument('--horas', default='', help='horas para os resultados por hora: "19", "18-22", "13 18-22"... '
+                                               '(vazio = as da rodada anterior; sem elas, 13 19)')
     a = p.parse_args()
 
     caso = a.caso.strip().strip('"')
@@ -94,6 +100,12 @@ def main():
     log = a.log or os.path.join(res, 'log_rodar_tudo.txt')
     os.makedirs(res, exist_ok=True)
     est = ' '.join(a.estagios.strip().strip('"').split())
+    horas = a.horas.strip().strip('"')
+    if horas and not ler_periodos(horas):
+        print(f'  As horas "{horas}" não foram entendidas: usando {HORAS_PADRAO}')
+        horas = HORAS_PADRAO
+    if horas or not os.path.exists(os.path.join(res, 'horas_analise.txt')):
+        gravar_periodos(res, horas or HORAS_PADRAO)
     lista = etapas(caso, res, a.ano, est)
     n_total = len(lista)
 
@@ -113,6 +125,7 @@ def main():
 
     rodar = [e for e in lista if e[0] >= inicio]
     msg(f'Etapas desta rodada: {", ".join(str(e[0]) for e in rodar)}')
+    msg('Horas para os resultados por hora: ' + '; '.join(p_['desc'] for p_ in periodos_do_caso(res)))
     if a.listar:
         for n, titulo, script, args in rodar:
             print(f'  [{n}/{n_total}] {script} {" ".join(args)}')

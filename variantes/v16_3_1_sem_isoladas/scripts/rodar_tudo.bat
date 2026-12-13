@@ -74,7 +74,16 @@ if not "%ANO%"=="" for /f "tokens=1 delims=-,; " %%a in ("%ANO%") do set ANO=%%a
 if "%ANO%"=="" set ANO=2030
 
 echo.
-echo Comecar a partir de qual etapa? (1 a 21)
+echo Horas para os resultados por hora (mapas, balancos e graficos dos slides em cada mes e no ano):
+echo   Horas de 1 a 24, como nos graficos: hora 19 = das 18h as 19h.
+echo   Exemplos:  19  (so a hora 19)    18-22  (horas 18 a 22 = das 17h as 22h)    13 18-22  (os dois)
+echo   Enter = as mesmas da rodada anterior deste caso (na primeira vez: 13 19). Ate 4 periodos.
+set HORAS=
+set /p HORAS=Horas: 
+if defined HORAS set HORAS=%HORAS:"=%
+
+echo.
+echo Comecar a partir de qual etapa? (1 a 22)
 echo   Enter = 1 (roda tudo). Use outro numero para continuar uma rodada que parou no meio:
 echo   as etapas anteriores nao sao refeitas (os resultados delas ja estao em resultados_uf).
 echo   S = pular so a etapa 1 (o mesmo que 2).
@@ -84,20 +93,21 @@ if /i "%INICIO%"=="S" set INICIO=2
 if "%INICIO%"=="" set INICIO=1
 set /a INICIO=%INICIO% 2> nul
 if %INICIO% LSS 1 set INICIO=1
-if %INICIO% GTR 21 set INICIO=1
+if %INICIO% GTR 22 set INICIO=1
 
 echo.
 echo Pasta do caso: %CASO%
 if defined EST (echo Estagios: %EST%) else (echo Estagios: os 12 meses de %ANO%)
+if defined HORAS (echo Horas: %HORAS%) else (echo Horas: as da rodada anterior, ou 13 19)
 echo Ano: %ANO%
 echo Comecando na etapa: %INICIO%
->> "%LOG%" echo Estagios: %EST%  Ano: %ANO%  Comecando na etapa: %INICIO%
+>> "%LOG%" echo Estagios: %EST%  Ano: %ANO%  Horas: %HORAS%  Comecando na etapa: %INICIO%
 
 rem v16_3: as etapas rodam pelo rodar_etapas.py, numa sequencia que nao depende do cmd.exe reler
 rem este .bat depois de cada etapa. O bloco entre parenteses abaixo e lido inteiro de uma vez.
 rem (Este arquivo precisa ter quebras de linha do Windows, CR+LF: com LF o cmd perde a posicao.)
 (
-    python "%~dp0rodar_etapas.py" --caso "%CASO%" --ano %ANO% --estagios "%EST%" --inicio %INICIO% --log "%LOG%"
+    python "%~dp0rodar_etapas.py" --caso "%CASO%" --ano %ANO% --estagios "%EST%" --inicio %INICIO% --horas "%HORAS%" --log "%LOG%"
     echo.
     pause
     exit /b

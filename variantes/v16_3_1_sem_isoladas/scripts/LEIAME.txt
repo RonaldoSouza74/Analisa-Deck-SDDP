@@ -66,21 +66,31 @@ VERSÃO v16_3_1 (v16_3 sem áreas isoladas + conexão separada da rede nas etapa
       operativa no SIN, subsistemas e estados, e a parte da GD em cada classe. Passos: G = guardar a
       classificação da v16_3 (antes da etapa 14 da v16_3_1); rodar a etapa 14 da v16_3_1; C = comparar.
       Resultado em resultados_uf\comparacao_v16_3_x_v16_3_1.
-   8) MÊS A MÊS E ÀS 13h E 19h (além do ano inteiro, que continua igual):
-      - etapa 14 grava classificacao_mes_hora.csv, vertimento_tecnologia_mes_hora.csv e
-        classificacao_usinas_mes.csv (MW médio de cada mês e hora do dia, e GWh de cada mês);
-      - etapa 18 (mapas): mapas de tipo de curtailment, de tecnologia e das hidrelétricas para cada mês
-        (mapas\por_mes, GWh no mês) e às 13h e às 19h de cada mês (mapas\por_mes_hora, MW médio), e um
-        quadro com os 12 meses de cada um (mapas\*_meses.png, *_meses_13h.png, *_meses_19h.png);
+   8) MÊS A MÊS E NAS HORAS ESCOLHIDAS (além do ano inteiro, que continua igual):
+      O rodar_tudo.bat pergunta as HORAS: uma hora (19), uma faixa (18-22) ou até 4 períodos (13 18-22).
+      Horas de 1 a 24, como nos gráficos: hora 19 = das 18h às 19h; 18-22 = das 17h às 22h; 22-2 passa da
+      meia-noite. Enter = as da rodada anterior do caso (na primeira vez, 13 19). A escolha fica gravada em
+      resultados_uf\horas_analise.txt e todas as etapas usam a mesma.
+      - etapa 14: classificacao_mes_hora.csv, vertimento_tecnologia_mes_hora.csv e
+        geracao_tecnologia_mes_hora.csv (todas as 24 horas de cada mês) e classificacao_usinas_mes.csv
+        (cada usina em cada mês e nas horas escolhidas, em cada mês e no ano);
+      - etapa 18 (mapas): para cada mês (mapas\por_mes, GWh no mês), para cada período de horas em cada mês
+        (mapas\por_mes_hora) e no ano (mapas\por_periodo, MW médio), e os quadros com os 12 meses
+        (mapas\*_meses.png e *_meses_<horas>.png);
       - etapa 10 (balanços): balanço por hora do dia em cada mês, para cada estado, subsistema e o SIN
-        (balanco_uf\por_mes, balanco_subsistema\por_mes, balanco_sin\por_mes), com o vertido às 13h e
-        19h no título de cada mês, e o CSV balanco_mes_hora_*.csv. O vertido do balanço é renovável +
-        turbinável das hidrelétricas (como no balanço do ano);
-      - etapa 20 grava motivo_restricao_elementos_mes_hora.csv e a etapa 19 faz os mapas da rede de cada
-        mês e às 13h e 19h (mapas_rede\por_mes) para o SIN e os 4 estados que mais vertem;
-      - a apresentação ganha a seção "Mês a mês e às 13h e 19h" (os quadros dos 12 meses e o balanço
-        mensal do SIN).
-      Hora 13 = das 12h às 13h; hora 19 = das 18h às 19h (horas numeradas de 1 a 24).
+        (balanco_*\por_mes), com as horas escolhidas sombreadas e o MW vertido nelas no título. O vertido do
+        balanço é renovável + turbinável das hidrelétricas (como no balanço do ano);
+      - etapa 19 (mapas da rede): de cada mês e período (mapas_rede\por_mes) e de cada período no ano
+        (mapas_rede\por_periodo), para o SIN e os 4 estados que mais vertem;
+      - etapa 20 (motivo da restrição): o gráfico do SIN em cada período (motivo_restricao\por_periodo) e
+        os números em motivo_restricao_periodos.csv e motivo_restricao_elementos_mes_hora.csv;
+      - etapa 22 NOVA (graficos_periodos.py, rodar_graficos_periodos.bat): os gráficos dos slides principais
+        em cada período (resultados_uf\periodos\<horas>): resumo do SIN, geração e vertimento mês a mês por
+        tecnologia, tipo de curtailment mês a mês, por subsistema e por estado, hidrelétricas que mais vertem;
+      - a apresentação ganha a seção "Mês a mês" e uma seção para cada período de horas.
+      Para ver outras horas depois, rode de novo o rodar_tudo.bat a partir da etapa 10 com as novas horas.
+      Atalho: o rodar_graficos_periodos.bat pergunta as horas e refaz só os gráficos da etapa 22, sem rodar
+      de novo as outras (o gráfico das hidrelétricas só sai para as horas da última rodada da etapa 14).
    Para quem já rodou a v16_3: rode de novo a partir da etapa 10 (os balanços mensais) até a 21. As etapas 1
    a 9 não mudam.
 

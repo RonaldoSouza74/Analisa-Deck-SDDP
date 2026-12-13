@@ -75,7 +75,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base import pasta_base, INCLUIR_GD, eh_gd                                   # noqa: E402
+from _base import pasta_base, INCLUIR_GD, eh_gd, periodos_do_caso                 # noqa: E402
 from agrega_saidas_uf import mes_ano, ids_subsistemas                             # noqa: E402
 from gargalo_cmo import (abrir, bloco, ler_tab, mapear_usinas, Carga, cmo_referencia,  # noqa: E402
                          modo_referencia, banda_referencia)
@@ -199,6 +199,8 @@ def main():
                    help='sim (padrão): em elemento em malha, a usina tem de estar na mesma ilha de preço da ponta '
                         'barata naquela hora; nao: só preço igual e mesma parte da rede (como antes, mais rápido)')
     p.add_argument('--sem-mapas', action='store_true', help='não refaz os mapas da rede (etapa 19) no fim')
+    p.add_argument('--horas', help='horas para os resultados por hora, ex.: "19", "18-22" ou "13 18-22" (padrão: as '
+                                   'escolhidas no rodar_tudo; sem elas, 13 19)')
     p.add_argument('--carga-conexao', type=float, default=1.0,
                    help='elemento radial é de CONEXÃO se a carga média do lado de fora da rede é até este valor (MW)')
     p.add_argument('--tabelas', default=pasta_base())
@@ -353,10 +355,13 @@ def main():
     UE_k, UE_v = np.zeros(0, np.int64), np.zeros(0)  # MWh por par (elemento, usina): chave = elemento * nU + usina
     horas_lim = np.zeros(nE)                         # horas x cenários no limite separando preços
     # v16_3_1: por mês e às 13h e 19h (mapas da rede mensais): [elemento, mês, (mês todo | 13h | 19h)]
-    H_SLOT = {12: 1, 18: 2}                          # índice da hora no dia (0 = 00h-01h) -> posição
-    acc_mh = np.zeros((nE, 12, 3))                   # MWh atribuídos (SIN)
-    lim_mh = np.zeros((nE, 12, 3))                   # horas x cenários no limite separando preços
-    n_mh3 = np.zeros((12, 3))                        # horas x cenários de cada mês e hora
+    PER = periodos_do_caso(os.path.join(a.caso, 'resultados_uf'), a.horas)
+    nS = 1 + len(PER)                                # posição 0 = todas as horas do mês; 1.. = períodos escolhidos
+    H_SLOT = {h: [1 + k for k, p_ in enumerate(PER) if h in p_['idx']] for h in range(24)}   # hora -> posições
+    acc_mh = np.zeros((nE, 12, nS))                  # MWh atribuídos (SIN)
+    lim_mh = np.zeros((nE, 12, nS))                  # horas x cenários no limite separando preços
+    n_mh3 = np.zeros((12, nS))                       # horas x cenários de cada mês e período
+    raz_p = np.zeros((len(RAZOES), 12, nS))          # MWh de cada razão (SIN) em cada mês e período
     blk_k, blk_v = [], []
 
     def somar(X, quem, idx_elem=None, j_raz=None):
@@ -406,10 +411,15 @@ def main():
             resto = ~(g1 | pres)
             baixo = (ref <= lim_exc)[:, None]
             # razões energética e operativa
+            hd_b = np.arange(nh) % 24
             for j_raz, mask in ((J_ENE, resto & baixo), (J_OPE, resto & ~baixo)):
                 X = (V * mask).sum(axis=0)
                 somar(X, np.arange(len(us)), j_raz=j_raz)
                 raz_m[m - 1, j_raz] += X.sum()
+                Xh = (V * mask).sum(axis=1)
+                raz_p[j_raz, m - 1, 0] += Xh.sum()
+                for k, p_ in enumerate(PER):
+                    raz_p[j_raz, m - 1, 1 + k] += Xh[np.isin(hd_b, p_['idx'])].sum()
             # circuitos no limite separando preços: (hora, elemento, preço baixo, subsistema baixo, custo)
             H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_ = [], [], [], [], [], [], [], [], []
             for tipo, ci in CI.items():
@@ -442,8 +452,8 @@ def main():
                 H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_ = (x[o] for x in (H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_))
                 np.add.at(horas_lim, E_, 1)
                 np.add.at(lim_mh[:, m - 1, 0], E_, 1)
-                for h_, j_ in H_SLOT.items():
-                    np.add.at(lim_mh[:, m - 1, j_], E_[H_ % 24 == h_], 1)
+                for k, p_ in enumerate(PER):
+                    np.add.at(lim_mh[:, m - 1, 1 + k], E_[np.isin(H_ % 24, p_['idx'])], 1)
                 ini = np.searchsorted(H_, np.arange(nh + 1))
             else:
                 ini = np.zeros(nh + 1, int)
@@ -499,8 +509,13 @@ def main():
                         best_e[tem] = base_soma + j
                 somar(x, q, idx_elem=best_e)
                 np.add.at(acc_mh[:, m - 1, 0], best_e, x)
-                if hh % 24 in H_SLOT:
-                    np.add.at(acc_mh[:, m - 1, H_SLOT[hh % 24]], best_e, x)
+                for j_ in H_SLOT[hh % 24]:
+                    np.add.at(acc_mh[:, m - 1, j_], best_e, x)
+                for j in (J_CX, J_EL, J_SEM):
+                    vj = x[j_elem[best_e] == j].sum()
+                    raz_p[j, m - 1, 0] += vj
+                    for j_ in H_SLOT[hh % 24]:
+                        raz_p[j, m - 1, j_] += vj
                 for j in (J_CX, J_EL, J_SEM):
                     raz_m[m - 1, j] += x[j_elem[best_e] == j].sum()
             if blk_k:
@@ -511,8 +526,8 @@ def main():
                 blk_v.clear()
             horas_m[m - 1] += nh
             n_mh3[m - 1, 0] += nh
-            for h_, j_ in H_SLOT.items():
-                n_mh3[m - 1, j_] += int((np.arange(nh) % 24 == h_).sum())
+            for k, p_ in enumerate(PER):
+                n_mh3[m - 1, 1 + k] += int(np.isin(np.arange(nh) % 24, p_['idx']).sum())
             n_horas += nh
         print(f'  {MESES[m - 1]}/{a.ano} ok - {time.time() - t0:.0f} s')
 
@@ -633,13 +648,36 @@ def main():
                     'MWmed_atribuido', 'pct_horas_no_limite_separando_precos'])
         for i in np.nonzero((acc_mh.sum(axis=(1, 2)) > 0) | (lim_mh.sum(axis=(1, 2)) > 0))[0]:
             e_ = elems[i]
-            for mm in range(12):
-                for j_, per in enumerate(('mes', '13h', '19h')):
-                    nn = n_mh3[mm, j_]
-                    if nn <= 0 or (acc_mh[i, mm, j_] <= 0 and lim_mh[i, mm, j_] <= 0):
+            for mm in list(range(12)) + ['ano']:
+                for j_, per in enumerate(['mes'] + [p_['rot'] for p_ in PER]):
+                    if mm == 'ano':
+                        if j_ == 0:
+                            continue                                # o ano inteiro: motivo_restricao_elementos.csv
+                        nn, ac, li = n_mh3[:, j_].sum(), acc_mh[i, :, j_].sum(), lim_mh[i, :, j_].sum()
+                    else:
+                        nn, ac, li = n_mh3[mm, j_], acc_mh[i, mm, j_], lim_mh[i, mm, j_]
+                    if nn <= 0 or (ac <= 0 and li <= 0):
                         continue
-                    w.writerow([e_['nome'], ROT_TIPO[e_['tipo']], CLASSE[j_elem[i]], e_['uf_de'], e_['uf_para'], mm + 1,
-                                per, round(acc_mh[i, mm, j_] / nn, 3), round(100 * lim_mh[i, mm, j_] / nn, 2)])
+                    w.writerow([e_['nome'], ROT_TIPO[e_['tipo']], CLASSE[j_elem[i]], e_['uf_de'], e_['uf_para'],
+                                mm if mm == 'ano' else mm + 1, per, round(ac / nn, 3), round(100 * li / nn, 2)])
+    # razões e elementos nas horas escolhidas: no ano (mes = ano) e em cada mês
+    with open(os.path.join(saida, 'motivo_restricao_periodos.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['periodo', 'descricao', 'mes', 'item', 'tipo_item', 'classe', 'MWmed'])
+        for k, p_ in enumerate(PER):
+            j_ = 1 + k
+            for mm in ['ano'] + list(range(12)):
+                nn = n_mh3[:, j_].sum() if mm == 'ano' else n_mh3[mm, j_]
+                if nn <= 0:
+                    continue
+                rz = raz_p[:, :, j_].sum(axis=1) if mm == 'ano' else raz_p[:, mm, j_]
+                ac = acc_mh[:, :, j_].sum(axis=1) if mm == 'ano' else acc_mh[:, mm, j_]
+                rot_m = mm if mm == 'ano' else mm + 1
+                for jr, (kr, rot, _) in enumerate(RAZOES):
+                    w.writerow([p_['rot'], p_['desc'], rot_m, rot, 'razão', '', round(rz[jr] / nn, 3)])
+                for i in [i for i in np.argsort(-ac) if ac[i] > 0][:50]:
+                    w.writerow([p_['rot'], p_['desc'], rot_m, elems[i]['nome'], ROT_TIPO[elems[i]['tipo']],
+                                CLASSE[j_elem[i]], round(ac[i] / nn, 3)])
     with open(os.path.join(saida, 'motivo_restricao_mensal_SIN.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['mes'] + [f'{k}_MWmed' for k, _, _ in RAZOES])
@@ -667,6 +705,25 @@ def main():
                conexao=conexao)
         feitos.append(os.path.relpath(arq, saida))
 
+    # nas horas escolhidas (SIN, ano): o mesmo gráfico, com os MW médios dessas horas
+    os.makedirs(os.path.join(saida, 'por_periodo'), exist_ok=True)
+    for k, p_ in enumerate(PER):
+        nn = n_mh3[:, 1 + k].sum()
+        if nn <= 0:
+            continue
+        val = acc_mh[:, :, 1 + k].sum(axis=1) / nn
+        rz = raz_p[:, :, 1 + k].sum(axis=1) / nn
+        tot_p = rz.sum()
+        if tot_p <= 0:
+            continue
+        for cx, pref in ((False, 'motivo_restricao'), (True, 'motivo_conexao')):
+            arq = os.path.join(saida, 'por_periodo', f'{pref}_SIN_{p_["arq"]}.png')
+            figura(f'Restrições de geração por {"capacidade de conexão" if cx else "elemento da rede"}: SIN completo, '
+                   f'{a.ano}, {p_["desc"]}',
+                   f'Vertimento de {alcance} nessas horas (MW médio no ano, média dos {n_cen} cenários). Total: '
+                   f'{br(tot_p, 0)} MW médios.', elems, val, {kr: rz[jr] for jr, (kr, _, _) in enumerate(RAZOES)},
+                   tot_p, arq, top=a.top, conexao=cx)
+            feitos.append(os.path.relpath(arq, saida))
     tot_uf = [(Rmed[1 + len(subs) + iu[u]].sum(), u) for u in ufs]
     for cx, pasta, pref in ((False, saida, 'motivo_restricao'), (True, os.path.join(saida, 'conexao'), 'motivo_conexao')):
         fazer(0, os.path.join(pasta, f'{pref}_SIN.png'), 'SIN completo', cx)
@@ -701,7 +758,8 @@ def main():
         print('Refazendo os mapas da rede (etapa 19) com o vertimento atribuído a cada circuito...')
         try:
             import mapas_rede
-            mapas_rede.main([a.caso, '--ano', str(a.ano), '--tabelas', a.tabelas])
+            mapas_rede.main([a.caso, '--ano', str(a.ano), '--tabelas', a.tabelas] +
+                            (['--horas', a.horas] if a.horas else []))
         except Exception as ex:                                         # os resultados da etapa 20 já estão gravados
             print(f'  AVISO: os mapas da rede não foram refeitos ({ex}). Rode o rodar_mapas_rede.bat.')
 

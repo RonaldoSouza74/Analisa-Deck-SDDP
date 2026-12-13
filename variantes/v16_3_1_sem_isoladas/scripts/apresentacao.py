@@ -26,7 +26,7 @@ import json
 import os
 import re
 import sys
-from _base import pasta_base  # noqa: E402
+from _base import pasta_base, periodos_do_caso  # noqa: E402
 
 from _base import INCLUIR_GD, TXT_GD_LONGO, TXT_GD_METODO, TXT_GD_METODO_CURTO  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -650,22 +650,51 @@ def main():
             if u:
                 D.imagem(f'Mapa da rede: {u}', f'mapas_rede/por_estado/mapa_rede_{u}.png', notas=nota_rede)
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
-        # v16_3_1: mês a mês e às 13h e 19h (os mapas de cada mês e hora estão nas pastas por_mes e por_mes_hora)
+        # v16_3_1: mês a mês e nas horas escolhidas no rodar_tudo (os mapas de cada mês estão nas pastas)
         if os.path.exists(os.path.join(res, 'mapas', 'mapa_tipo_curtailment_meses.png')):
-            D.secao('Mês a mês e às 13h e 19h', 'Mapas e balanço de cada mês do ano')
-            nota_m = ('Os 12 meses na mesma escala. Os mapas de cada mês em tamanho grande estão em mapas\\por_mes e '
-                      'mapas\\por_mes_hora; os mapas da rede de cada mês em mapas_rede\\por_mes.')
-            for suf, quando in (('', 'GWh no mês'), ('_13h', 'às 13h (MW médio)'), ('_19h', 'às 19h (MW médio)')):
-                D.imagem(f'Vertimento renovável por estado e tipo de curtailment, mês a mês, {quando}',
-                         f'mapas/mapa_tipo_curtailment_meses{suf}.png', notas=nota_m)
-                D.imagem(f'Vertimento renovável por estado e tecnologia, mês a mês, {quando}',
-                         f'mapas/mapa_tecnologias_meses{suf}.png', notas=nota_m)
-                D.imagem(f'Vertimento turbinável das hidrelétricas por estado e tipo, mês a mês, {quando}',
-                         f'mapas/mapa_tipo_curtailment_hidro_meses{suf}.png', notas=nota_m)
+            D.secao('Mês a mês', 'Mapas e balanço de cada mês do ano')
+            nota_m = ('Os 12 meses na mesma escala. Os mapas de cada mês em tamanho grande estão em mapas\\por_mes; '
+                      'os mapas da rede de cada mês em mapas_rede\\por_mes.')
+            D.imagem('Vertimento renovável por estado e tipo de curtailment, mês a mês (GWh no mês)',
+                     'mapas/mapa_tipo_curtailment_meses.png', notas=nota_m)
+            D.imagem('Vertimento renovável por estado e tecnologia, mês a mês (GWh no mês)',
+                     'mapas/mapa_tecnologias_meses.png', notas=nota_m)
+            D.imagem('Vertimento turbinável das hidrelétricas por estado e tipo, mês a mês (GWh no mês)',
+                     'mapas/mapa_tipo_curtailment_hidro_meses.png', notas=nota_m)
             D.imagem('SIN completo: balanço por hora do dia em cada mês', 'balanco_sin/por_mes/balanco_SIN_meses.png',
                      notas='MW médio de cada hora do dia em cada mês; vertido = renovável + turbinável das '
-                           'hidrelétricas. Os balanços de cada estado e subsistema estão em balanco_uf\\por_mes e '
-                           'balanco_subsistema\\por_mes.')
+                           'hidrelétricas; faixas sombreadas = horas escolhidas. Os balanços de cada estado e '
+                           'subsistema estão em balanco_uf\\por_mes e balanco_subsistema\\por_mes.')
+            for per in periodos_do_caso(res):
+                q = per['desc']
+                pa = per['arq']
+                pp = f'periodos/{pa}'
+                D.secao(f'Nas horas escolhidas: {q}', 'Os mesmos resultados, só nessas horas, no ano e mês a mês')
+                nota_p = (f'Só a {q}' if len(per['horas']) == 1 else f'Só as {q}') + \
+                    ', nos dias do ano (média dos cenários). Hora 19 = das 18h às 19h.'
+                D.imagem(f'Resumo do SIN, {q}', f'{pp}/resumo_SIN.png', notas=nota_p)
+                D.imagem(f'Geração e vertimento renovável mês a mês por tecnologia, {q}',
+                         f'{pp}/geracao_vertimento_tecnologia_SIN.png', notas=nota_p)
+                D.imagem(f'Tipo de curtailment mês a mês, {q}', f'{pp}/classificacao_mes_SIN.png', notas=nota_p)
+                D.imagem(f'Vertimento renovável por estado e tecnologia, {q}',
+                         f'mapas/por_periodo/mapa_tecnologias_{pa}.png', notas=nota_p)
+                D.imagem(f'Estados que mais vertem, {q}', f'{pp}/classificacao_estados.png', notas=nota_p)
+                D.imagem(f'Vertimento renovável por estado e tipo de curtailment, {q}',
+                         f'mapas/por_periodo/mapa_tipo_curtailment_{pa}.png', notas=nota_p)
+                D.imagem(f'Classificação por subsistema, {q}', f'{pp}/classificacao_subsistemas.png', notas=nota_p)
+                D.imagem(f'Vertimento turbinável das hidrelétricas por estado e tipo, {q}',
+                         f'mapas/por_periodo/mapa_tipo_curtailment_hidro_{pa}.png', notas=nota_p)
+                D.imagem(f'Mapa da rede: onde verte e circuitos no limite, {q}',
+                         f'mapas_rede/por_periodo/mapa_rede_SIN_{pa}.png', notas=nota_p)
+                D.imagem(f'Hidrelétricas que mais vertem água turbinável, {q}', f'{pp}/hidreletricas.png',
+                         notas=nota_p)
+                D.imagem(f'Motivo da restrição por elemento da rede, {q}',
+                         f'motivo_restricao/por_periodo/motivo_restricao_SIN_{pa}.png', notas=nota_p)
+                D.imagem(f'Restrição por capacidade de conexão, {q}',
+                         f'motivo_restricao/por_periodo/motivo_conexao_SIN_{pa}.png', notas=nota_p)
+                for arq_m, tit in (('mapa_tipo_curtailment', 'tipo de curtailment'), ('mapa_tecnologias', 'tecnologia')):
+                    D.imagem(f'Vertimento renovável por estado e {tit}, mês a mês, {q}', f'mapas/{arq_m}_meses_{pa}.png',
+                             notas=nota_p + ' Os 12 meses na mesma escala.')
 
     # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
     dh = ler_csv(os.path.join(res, 'diagnostico_hidro', 'diagnostico_hidro_resumo.csv')) or []

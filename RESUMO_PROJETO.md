@@ -362,3 +362,10 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   balanco_mes_hora_*.csv em por_mes (vertido = ren + hidro, como o balanço anual: o horário da etapa 6 soma os dois).
   Etapa 20: motivo_restricao_elementos_mes_hora.csv; etapa 19: mapas da rede por mês/13h/19h (SIN + 4 estados).
   Apresentação: seção "Mês a mês e às 13h e 19h". Rodar de novo a partir da etapa 10.
+- 13/12 (3): HORAS ESCOLHIDAS no rodar_tudo.bat (pergunta "Horas": 19 | 18-22 | 13 18-22; até 4; hora h = (h-1)h–h h;
+  faixa com wrap 22-2). `_base.ler_periodos/periodos_do_caso/gravar_periodos`; gravado em resultados_uf\horas_analise.txt
+  pelo rodar_etapas (--horas). Etapas 10 (sombreia), 14 (usinas por período, geracao_tecnologia_mes_hora.csv via gergnd,
+  coluna dias), 18 (por_mes_hora, por_periodo, mosaicos _<arq>), 19 (por_mes e por_periodo), 20 (por_periodo,
+  motivo_restricao_periodos.csv) e etapa 22 NOVA graficos_periodos.py (resultados_uf\periodos\<arq>: resumo_SIN,
+  geracao_vertimento_tecnologia_SIN, classificacao_mes_SIN, subsistemas, estados, hidreletricas, resumo_periodo.csv).
+  Apresentação: seção "Mês a mês" + uma seção por período.

@@ -47,7 +47,10 @@ Saídas (em <caso>\\resultados_uf\\classificacao_vertimento):
   v16_3_1 (para os mapas e balanços por mês e às 13h e 19h):
   classificacao_mes_hora.csv     SIN, subsistemas e estados: MW médio de cada classe em cada mês e hora do dia
   vertimento_tecnologia_mes_hora.csv  estados e SIN: MW médio (e GWh) de cada tecnologia em cada mês e hora
-  classificacao_usinas_mes.csv   cada usina: GWh de cada classe no mês e MW médio às 13h e às 19h
+  classificacao_usinas_mes.csv   cada usina: GWh de cada classe no mês e MW médio nas horas escolhidas (em cada
+                                 mês e no ano: mes = ano)
+  geracao_tecnologia_mes_hora.csv  SIN: geração renovável de cada tecnologia em cada mês e hora (gergnd)
+  As horas escolhidas vêm do rodar_tudo.bat (resultados_uf\\horas_analise.txt) ou de --horas; padrão 13 e 19.
   somas_responsaveis.csv         cada soma: horas no limite, lado preso e o vertimento coincidente
   funil_SIN.png                  vertimento total -> 1ª etapa (CMO) -> 2ª etapa (somas) -> excesso
   classificacao_estados.png, classificacao_subsistemas.png   GWh de cada classe por estado/subsistema
@@ -72,7 +75,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base import pasta_base                                                    # noqa: E402
+from _base import pasta_base, periodos_do_caso                                  # noqa: E402
 from agrega_saidas_uf import mes_ano, ids_subsistemas                            # noqa: E402
 from gargalo_cmo import (abrir, bloco, mapear_usinas, modo_referencia, banda_referencia,  # noqa: E402
                          cmo_referencia, TEXTO_REF)
@@ -201,6 +204,8 @@ def main():
     p.add_argument('--limite-excesso', type=float, default=20.0,
                    help='3ª etapa: CMO do SIN ($/MWh) até o qual o que sobra é EXCESSO NO SISTEMA; acima, '
                         'RESTRIÇÃO OPERATIVA (padrão 20)')
+    p.add_argument('--horas', help='horas para os resultados por hora, ex.: "19", "18-22" ou "13 18-22" (padrão: as '
+                                   'escolhidas no rodar_tudo, gravadas em resultados_uf\\horas_analise.txt; sem elas, 13 19)')
     p.add_argument('--carga-conexao', type=float, default=1.0,
                    help='elemento radial é de CONEXÃO se a carga média do lado de fora da rede é até este valor (MW)')
     p.add_argument('--tabelas', default=pasta_base())
@@ -298,8 +303,9 @@ def main():
     # v16_3_1: mês x hora do dia (mapas e balanços por mês e às 13h e 19h)
     mh = {f_: np.zeros((nG, NC, 12, 24)) for f_ in fontes}                # MW somados por grupo, classe, mês, hora
     n_mh = np.zeros((12, 24))                                            # horas x cenários somadas
-    H_US = (12, 18)                                                      # 13h e 19h (hora 1 = 00h-01h)
-    usi_m = {f_: np.zeros((12, 1 + len(H_US), len(PL[f_]['nomes']), NC)) for f_ in fontes}  # mês, (mês|13h|19h)
+    PER = periodos_do_caso(os.path.dirname(os.path.abspath(saida)), a.horas)
+    print('  horas escolhidas para os resultados por hora: ' + '; '.join(p_['desc'] for p_ in PER))
+    usi_m = {f_: np.zeros((12, 1 + len(PER), len(PL[f_]['nomes']), NC)) for f_ in fontes}  # mês, (mês | períodos)
     tecs_ren = sorted({t for t in PL['ren']['tec']}) if 'ren' in PL else []
     if tecs_ren:
         it_ = np.array([tecs_ren.index(t) for t in PL['ren']['tec']])
@@ -307,6 +313,12 @@ def main():
         IT[np.arange(len(it_)), it_] = 1
         IUT = np.einsum('pu,pt->put', _ind_uf(PL['ren'], len(ufs)), IT).reshape(len(it_), -1)   # usina -> (UF, tec)
     tec_mh = np.zeros((len(ufs) + 1, max(len(tecs_ren), 1), 12, 24))     # UFs + SIN, tecnologia, mês, hora
+    # geração renovável por tecnologia (SIN), para o gráfico "geração e vertimento mês a mês" em cada hora
+    ger = abrir(a.caso, 'gergnd', obrigatorio=False)
+    if ger is not None and (ger['horas'] != cmg['horas'] or ger['nomes'] != fontes_todas['ren']['nomes']):
+        print('  AVISO: gergnd diferente do vergnd (rodadas diferentes?): sem a geração por tecnologia e hora')
+        ger = None
+    ger_mh = np.zeros((max(len(tecs_ren), 1), 12, 24))
     ref_exc = {f_: np.zeros(24) for f_ in fontes}                   # soma de ref x MW excesso (SIN)
     S = SC['S'] if SC else 0
     lim_h = np.zeros((S, 2))                                        # horas no limite (sup, inf)
@@ -328,6 +340,8 @@ def main():
             Hd[hd, np.arange(nh)] = 1
             n_hd += Hd.sum(axis=1)
             n_mh[m - 1] += Hd.sum(axis=1)
+            if ger is not None and tecs_ren:                     # geração (mesmo com vertimento zero na hora)
+                ger_mh[:, m - 1, :] += (Hd @ ((bloco(ger, e, c)[:, PL['ren']['cols']] * 1000.0) @ IT)).T
             if SC:
                 nsup, ninf = somas_no_limite(SC, e, c, m, frac)
                 lim_h[:, 0] += nsup.sum(axis=0)
@@ -359,8 +373,8 @@ def main():
                 hor[f_] += np.einsum('dh,khg->gkd', Hd, XG)
                 mh[f_][:, :, m - 1, :] += np.einsum('dh,khg->gkd', Hd, XG)
                 usi_m[f_][m - 1, 0] += X.sum(axis=1).T
-                for j_, h_ in enumerate(H_US):
-                    usi_m[f_][m - 1, 1 + j_] += X[:, hd == h_, :].sum(axis=1).T
+                for j_, p_ in enumerate(PER):
+                    usi_m[f_][m - 1, 1 + j_] += X[:, np.isin(hd, p_['idx']), :].sum(axis=1).T
                 if f_ == 'ren' and tecs_ren:
                     Y = Hd @ (V @ IUT)                                                         # 24 x (UF*tec)
                     tec_mh[:len(ufs), :, m - 1, :] += Y.reshape(24, len(ufs), len(tecs_ren)).transpose(1, 2, 0)
@@ -434,7 +448,7 @@ def main():
         w = csv.writer(f)
         w.writerow(['tipo', 'grupo', 'fonte', 'mes', 'hora', 'total_MW_medio', 'gargalo_rede_MW_medio',
                     'gargalo_rede_com_soma_no_limite_MW_medio', 'gargalo_soma_circuitos_MW_medio', 'excesso_MW_medio',
-                    'excesso_sistema_MW_medio', 'restricao_operativa_MW_medio', 'gargalo_conexao_MW_medio'])
+                    'excesso_sistema_MW_medio', 'restricao_operativa_MW_medio', 'gargalo_conexao_MW_medio', 'dias'])
         for f_ in fontes:
             for g, nome in enumerate(grupos):
                 if tot[f_][g, 0] <= 1e-6:
@@ -444,7 +458,8 @@ def main():
                         continue
                     for hh in range(24):
                         x = mh[f_][g, :, mm, hh] / n_mh_ok[mm, hh]
-                        w.writerow([tipo_g[g], nome, f_, mm + 1, hh + 1] + [round(v, 2) for v in x])
+                        w.writerow([tipo_g[g], nome, f_, mm + 1, hh + 1] + [round(v, 2) for v in x] +
+                                   [round(n_mh[mm, hh] / n_cen, 2)])
     if tecs_ren:
         with open(os.path.join(saida, 'vertimento_tecnologia_mes_hora.csv'), 'w', encoding='utf-8-sig',
                   newline='') as f:
@@ -460,20 +475,40 @@ def main():
                         for hh in range(24):
                             v = tec_mh[gi, ti, mm, hh]
                             w.writerow([nome, t, mm + 1, hh + 1, round(v / n_mh_ok[mm, hh], 2), round(v * k_, 4)])
+    if tecs_ren and ger is not None:
+        with open(os.path.join(saida, 'geracao_tecnologia_mes_hora.csv'), 'w', encoding='utf-8-sig',
+                  newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['grupo', 'tecnologia', 'mes', 'hora', 'MW_medio', 'GWh_no_mes_nesta_hora'])
+            for ti, t in enumerate(tecs_ren):
+                for mm in range(12):
+                    if n_mh[mm].sum() == 0:
+                        continue
+                    for hh in range(24):
+                        v = ger_mh[ti, mm, hh]
+                        w.writerow(['SIN', t, mm + 1, hh + 1, round(v / n_mh_ok[mm, hh], 2), round(v * k_, 4)])
     with open(os.path.join(saida, 'classificacao_usinas_mes.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['usina', 'fonte', 'uf', 'subsistema', 'tecnologia', 'mes', 'periodo', 'unidade'] + cab_cls)
         for f_ in fontes:
             pl = PL[f_]
             for i in np.nonzero(usi[f_][:, 0] > 0)[0]:
-                for mm in range(12):
-                    for j_, per in enumerate(['mes'] + [f'{h_ + 1}h' for h_ in H_US]):
-                        x = usi_m[f_][mm, j_, i]
+                for mm in list(range(12)) + ['ano']:
+                    for j_, per in enumerate(['mes'] + [p_['rot'] for p_ in PER]):
+                        if mm == 'ano':
+                            if j_ == 0:
+                                continue                                   # o ano inteiro: classificacao_usinas.csv
+                            x = usi_m[f_][:, j_, i].sum(axis=0)
+                            cont = n_mh[:, PER[j_ - 1]['idx']].sum()
+                        else:
+                            x = usi_m[f_][mm, j_, i]
+                            cont = n_mh[mm, PER[j_ - 1]['idx']].sum() if j_ else 0
                         if x[0] <= 0:
                             continue
-                        x = x * k_ if j_ == 0 else x / n_mh_ok[mm, H_US[j_ - 1]]
-                        w.writerow([pl['nomes'][i], f_, pl['uf'][i], pl['sub'][i], pl['tec'][i], mm + 1, per,
-                                    'GWh' if j_ == 0 else 'MW_medio'] + [round(v, 4) for v in x])
+                        x = x * k_ if j_ == 0 else x / max(cont, 1)
+                        w.writerow([pl['nomes'][i], f_, pl['uf'][i], pl['sub'][i], pl['tec'][i],
+                                    mm if mm == 'ano' else mm + 1, per, 'GWh' if j_ == 0 else 'MW_medio'] +
+                                   [round(v, 4) for v in x])
     with open(os.path.join(saida, 'somas_responsaveis.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['soma_codigo', 'soma', 'pct_horas_limite_superior', 'pct_horas_limite_inferior',

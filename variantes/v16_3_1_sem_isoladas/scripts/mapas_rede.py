@@ -32,8 +32,9 @@ Saídas em <caso>\\resultados_uf\\mapas_rede:
   mapa_rede_SIN_hidro.png          o mesmo para o vertimento turbinável das hidrelétricas
   por_estado\\mapa_rede_<UF>.png    o mesmo, aproximado em cada estado com vertimento relevante
   barras_vertimento_mapa.csv       barra, estado, coordenadas (e se é do deck ou estimada), GWh por tipo
-  por_mes\\mapa_rede_<SIN|UF>_MM.png, _MM_13h.png, _MM_19h.png   v16_3_1: o mesmo em cada mês (GWh no mês) e às
-                                   13h e 19h de cada mês (MW médio), para o SIN e os 4 estados que mais vertem;
+  por_mes\\mapa_rede_<SIN|UF>_MM.png e _MM_<horas>.png   v16_3_1: o mesmo em cada mês (GWh no mês) e nas horas
+                                   escolhidas no rodar_tudo (MW médio), para o SIN e os 4 estados que mais vertem;
+  por_periodo\\mapa_rede_<SIN|UF>_<horas>.png   o mesmo nas horas escolhidas, média do ano inteiro;
                                    circuitos: % das horas no limite separando preços e MWmed atribuído (etapa 20)
   circuitos_mapa.csv               circuito, estados, coordenadas das pontas, % horas no limite,
                                    carregamento máximo e vertimento coincidente
@@ -49,7 +50,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base import pasta_base, eh_gd                                               # noqa: E402
+from _base import pasta_base, eh_gd, periodos_do_caso                             # noqa: E402
 from graficos_uf import ORDEM_UF, MESES, TEXTO, TEXTO2, plt, np                    # noqa: E402
 from gargalo_linhas import circuitos_do_ano                                        # noqa: E402
 
@@ -415,8 +416,8 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
 
 
 # ----------------------------------------------------------------------------
-def mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, circ, e20, ano, estados):
-    """v16_3_1: mapas da rede em cada mês (GWh no mês) e às 13h e 19h de cada mês (MW médio), para o SIN e os
+def mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, circ, e20, ano, estados, periodos):
+    """v16_3_1: mapas da rede em cada mês (GWh no mês) e nas horas escolhidas (MW médio, em cada mês e no ano), para o SIN e os
     estados da lista. Barras: classificacao_usinas_mes.csv (etapa 14). Circuitos: % das horas no limite separando
     preços e MWmed atribuído em cada mês e hora (motivo_restricao_elementos_mes_hora.csv, etapa 20)."""
     um = ler(os.path.join(res, 'classificacao_vertimento', 'classificacao_usinas_mes.csv'))
@@ -428,7 +429,7 @@ def mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, cir
         print('  AVISO: sem motivo_restricao_elementos_mes_hora.csv (etapa 20): mapas por mês só com as barras.')
     por_b = collections.defaultdict(list)
     for r in um:
-        por_b[(int(r['mes']), r['periodo'])].append(r)
+        por_b[(0 if r['mes'] == 'ano' else int(r['mes']), r['periodo'])].append(r)
     por_c = collections.defaultdict(list)
     for r in em or []:
         td = 'linha' if r['tipo_elemento'].startswith(('linha', 'Linha')) else \
@@ -438,7 +439,7 @@ def mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, cir
             continue
         p1, p2 = pos[c['de']], pos[c['para']]
         x = e20.get(r['elemento']) if e20 is not None and r['elemento'] in e20 else None
-        por_c[(int(r['mes']), r['periodo'])].append(dict(
+        por_c[(0 if r['mes'] == 'ano' else int(r['mes']), r['periodo'])].append(dict(
             tipo=td, nome=r['elemento'], de=c['de'], para=c['para'], uf_de=r['uf_de'], uf_para=r['uf_para'],
             x1=p1[0], y1=p1[1], x2=p2[0], y2=p2[1], estimada=p1[2] != 'deck' or p2[2] != 'deck',
             pct=n(r['pct_horas_no_limite_separando_precos']), vert=0.0, mw=n(r['MWmed_atribuido']), mw_gd=0.0,
@@ -447,27 +448,31 @@ def mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, cir
     for v in por_c.values():
         v.sort(key=lambda c: (-c['pct'], -c['mw']))
     pasta = os.path.join(saida, 'por_mes')
+    pasta_p = os.path.join(saida, 'por_periodo')
     os.makedirs(pasta, exist_ok=True)
+    os.makedirs(pasta_p, exist_ok=True)
     feitos = []
-    meses = sorted({k[0] for k in por_b})
-    for mm in meses:
-        nome_m = f'{MESES[mm - 1]}/{ano}'
-        for per in ('mes', '13h', '19h'):
-            B = barras_com_vertimento(por_b.get((mm, per), []), ren, hid, 'ren', avisar=False)
-            C = por_c.get((mm, per), [])
-            if per == 'mes':
+    meses = sorted({k[0] for k in por_b if k[0] > 0})
+    for mm in meses + [0]:
+        nome_m = f'{MESES[mm - 1]}/{ano}' if mm else f'ano {ano}'
+        for per in ([None] if mm else []) + list(periodos):
+            chave = 'mes' if per is None else per['rot']
+            B = barras_com_vertimento(por_b.get((mm, chave), []), ren, hid, 'ren', avisar=False)
+            C = por_c.get((mm, chave), [])
+            if per is None:
                 un, periodo, quando, suf = 'GWh', f'em {nome_m}', nome_m, ''
                 rot_pct = '% das horas do mês no limite separando preços'
             else:
-                h_ = int(per[:-1])
-                un, periodo, quando, suf = 'MW médios', f'às {h_}h de {nome_m}', f'{nome_m}, às {h_}h', f'_{per}'
-                rot_pct = f'% das horas {h_} do mês no limite separando preços'
+                un, quando, suf = 'MW médios', f'{nome_m}, {per["desc"]}', '_' + per['arq']
+                periodo = f'na {per["desc"]}, {nome_m}' if len(per['horas']) == 1 else f'nas {per["desc"]}, {nome_m}'
+                rot_pct = '% dessas horas no limite separando preços'
             sub = (f'Vertimento renovável {periodo}. Barras: vertimento das usinas ligadas a cada barra (etapa 14). '
-                   'Circuitos: % das horas no limite separando preços e MWmed atribuído (etapa 20).' +
-                   ('' if per == 'mes' else f' Hora {per[:-1]} = das {int(per[:-1]) - 1}h às {per[:-1]}.'))
+                   'Circuitos: % das horas no limite separando preços e MWmed atribuído (etapa 20).')
             for uf in [None] + list(estados):
                 nome_g = 'SIN completo' if uf is None else uf
-                arq = os.path.join(pasta, f'mapa_rede_{"SIN" if uf is None else uf}_{mm:02d}{suf}.png')
+                g_ = 'SIN' if uf is None else uf
+                arq = (os.path.join(pasta, f'mapa_rede_{g_}_{mm:02d}{suf}.png') if mm else
+                       os.path.join(pasta_p, f'mapa_rede_{g_}{suf}.png'))
                 desenhar(geo, pos, nome_barra, uf_barra, B, C, f'Onde verte e circuitos no limite: {nome_g}, {quando}',
                          sub, arq, uf=uf, n_circ=30 if uf is None else 15, unidade=un, periodo=periodo, rot_pct=rot_pct)
                 feitos.append(os.path.relpath(arq, saida))
@@ -485,6 +490,8 @@ def main(argv=None):
     p.add_argument('--meses-estados', type=int, default=4,
                    help='mapas por mês e às 13h e 19h: SIN e os N estados que mais vertem (padrão 4; 0 = só o SIN)')
     p.add_argument('--sem-mensal', action='store_true', help='não faz os mapas por mês e por hora')
+    p.add_argument('--horas', help='horas dos mapas por hora, ex.: "19", "18-22" ou "13 18-22" (padrão: as escolhidas '
+                                   'no rodar_tudo; sem elas, 13 19)')
     a = p.parse_args(argv)
     caso = a.caso.strip().strip('"')
     res = achar_resultados(caso, os.path.join('classificacao_vertimento', 'classificacao_usinas.csv'))
@@ -584,9 +591,10 @@ def main(argv=None):
     feitos += ['barras_vertimento_mapa.csv', 'circuitos_mapa.csv']
     if not a.sem_mensal:
         est_m = [u for u, t in tot_uf.most_common(a.meses_estados) if u in ORDEM_UF and t > 0]
-        print(f'Mapas da rede por mês e às 13h e 19h (SIN{", " + ", ".join(est_m) if est_m else ""})...')
-        mens = mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, circ, e20, a.ano, est_m)
-        print(f'  {len(mens)} mapas em {os.path.join(saida, "por_mes")}')
+        print(f'Mapas da rede por mês e nas horas escolhidas (SIN{", " + ", ".join(est_m) if est_m else ""})...')
+        mens = mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, circ, e20, a.ano, est_m,
+                                  periodos_do_caso(res, a.horas))
+        print(f'  {len(mens)} mapas em {os.path.join(saida, "por_mes")} e {os.path.join(saida, "por_periodo")}')
     print(f'Pronto: {len(feitos)} arquivos em {saida}')
     for x in feitos:
         print('  ' + x)

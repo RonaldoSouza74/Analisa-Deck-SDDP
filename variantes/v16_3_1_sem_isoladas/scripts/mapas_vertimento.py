@@ -20,13 +20,12 @@ Saídas em <caso>\\resultados_uf\\mapas:
   mapa_tipo_curtailment_hidro.png    o mesmo da 1ª figura para o vertimento turbinável das
                                      hidrelétricas (se a etapa 14 tiver classificado as hidrelétricas)
   mapa_vertimento_uf.csv             os números de todos os mapas (GWh por estado, tipo e tecnologia)
-  v16_3_1 (com os CSVs mês x hora da etapa 14):
+  v16_3_1 (com os CSVs mês x hora da etapa 14; horas escolhidas no rodar_tudo, padrão 13 e 19):
   por_mes\\mapa_tipo_curtailment_MM.png, mapa_tipo_curtailment_hidro_MM.png, mapa_tecnologias_MM.png
                                      os mesmos mapas para cada mês (GWh no mês)
-  por_mes_hora\\..._MM_13h.png e ..._MM_19h.png   o mesmo numa hora do dia: MW médio às 13h e às 19h
-                                     de cada mês (hora 13 = das 12h às 13h)
-  mapa_tipo_curtailment_meses.png, mapa_tecnologias_meses.png, mapa_tipo_curtailment_hidro_meses.png
-  e os mesmos com _13h e _19h        os 12 meses num quadro só (mesma escala de tamanho)
+  por_mes_hora\\..._MM_<horas>.png   o mesmo em cada período de horas de cada mês (MW médio nessas horas)
+  por_periodo\\..._<horas>.png       o mesmo em cada período de horas, média do ano inteiro
+  *_meses.png e *_meses_<horas>.png  os 12 meses num quadro só (mesma escala de tamanho)
   Os mapas de cada mês usam a mesma escala de tamanho nos 12 meses (para comparar os meses).
 
 O contorno dos estados vem do mapa_uf.json (IBGE), só para desenhar.
@@ -44,7 +43,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base import pasta_base                                                      # noqa: E402
+from _base import pasta_base, periodos_do_caso                                    # noqa: E402
 from _base import TXT_GD_LONGO  # noqa: E402
 from graficos_uf import ORDEM_UF, MESES, TEXTO, TEXTO2, FUNDO, TEC_COR, TEC_NOME, plt, np  # noqa: E402
 
@@ -266,13 +265,13 @@ def mosaico_meses(geo, centro, meses, ordem, cores, nomes, titulo, sub, arq, uni
     return True
 
 
-def mapas_mensais(res, geo, centro, saida, ano, horas=(13, 19)):
-    """Mapas por mês (GWh no mês) e numa hora do dia em cada mês (MW médio às 13h e às 19h): tecnologia e tipo
-    de curtailment do vertimento renovável e tipo do vertimento turbinável das hidrelétricas.
-    Usa os CSVs mês x hora da etapa 14 da v16_3_1."""
+def mapas_mensais(res, geo, centro, saida, ano, periodos):
+    """Mapas por mês (GWh no mês) e nas horas escolhidas (MW médio nas horas de cada período: em cada mês e no
+    ano inteiro): tecnologia e tipo de curtailment do vertimento renovável e tipo do vertimento turbinável das
+    hidrelétricas. Usa os CSVs mês x hora da etapa 14 da v16_3_1. periodos: ver _base.ler_periodos."""
     pc = os.path.join(res, 'classificacao_vertimento')
     mh = ler(os.path.join(pc, 'classificacao_mes_hora.csv'))
-    tmh = ler(os.path.join(pc, 'vertimento_tecnologia_mes_hora.csv'))
+    tmh = ler(os.path.join(pc, 'vertimento_tecnologia_mes_hora.csv')) or []
     if not mh:
         print('  AVISO: sem classificacao_mes_hora.csv (etapa 14 da v16_3_1): mapas por mês e hora não feitos.')
         return []
@@ -280,93 +279,110 @@ def mapas_mensais(res, geo, centro, saida, ano, horas=(13, 19)):
     ordem_t = [k for k, _, _ in TIPOS]
     ck, nk = {k: c for k, _, c in TIPOS}, {k: nm for k, nm, _ in TIPOS}
     base = 'Estado = UF da barra de conexão da usina. Média dos cenários. Dados: classificacao_vertimento (etapa 14).'
-    pm, ph = os.path.join(saida, 'por_mes'), os.path.join(saida, 'por_mes_hora')
-    os.makedirs(pm, exist_ok=True)
-    os.makedirs(ph, exist_ok=True)
-    # tipo: {fonte: {mes: {hora|0: ({uf: {tipo: v}}, {tipo: v SIN})}}}; mês (0) = soma das horas em GWh
-    D = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(
-        lambda: (collections.defaultdict(dict), {}))))
-    nh_mes = {}
+    pm, ph, pp = (os.path.join(saida, x) for x in ('por_mes', 'por_mes_hora', 'por_periodo'))
+    for x in (pm, ph, pp):
+        os.makedirs(x, exist_ok=True)
+    # por hora: V[(fonte, grupo)][(mês, hora)] = ({tipo: MW médio}, dias); grupo = UF ou SIN
+    V = collections.defaultdict(dict)
     for r in mh:
-        f_, mm, hh = r['fonte'], int(r['mes']), int(r['hora'])
-        vals = {k: n(r.get(f'{k}_MW_medio')) for k in ordem_t}
-        if r['tipo'] == 'estado' and r['grupo'] in ORDEM_UF:
-            alvo = D[f_][mm]
-            if hh in horas:
-                alvo[hh][0][r['grupo']] = vals
-        elif r['tipo'] == 'SIN' and hh in horas:
-            D[f_][mm][hh][1].update(vals)
-    # GWh no mês pelo classificacao_mensal.csv (mesma etapa 14)
-    men = ler(os.path.join(pc, 'classificacao_mensal.csv')) or []
-    for r in men:
-        f_, mm = r['fonte'], int(r['mes'])
-        vals = {k: n(r.get(f'{k}_GWh')) for k in ordem_t}
-        if r['tipo'] == 'estado' and r['grupo'] in ORDEM_UF:
-            D[f_][mm][0][0][r['grupo']] = vals
-        elif r['tipo'] == 'SIN':
-            D[f_][mm][0][1].update(vals)
-        nh_mes[mm] = True
-    # tecnologia
-    T = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(float)))
-    T_sin = collections.defaultdict(lambda: collections.defaultdict(float))
+        if (r['tipo'] == 'estado' and r['grupo'] in ORDEM_UF) or r['tipo'] == 'SIN':
+            V[(r['fonte'], r['grupo'])][(int(r['mes']), int(r['hora']))] = (
+                {k: n(r.get(f'{k}_MW_medio')) for k in ordem_t}, n(r.get('dias')) or 1.0)
+    dias = {k: v[1] for k, v in V.get(('ren', 'SIN'), {}).items()}
+    TV = collections.defaultdict(dict)
     ts = set()
-    for r in tmh or []:
-        mm, hh, t = int(r['mes']), int(r['hora']), r['tecnologia']
-        ts.add(t)
-        chave_h = [(0, n(r['GWh_no_mes_nesta_hora']))] + ([(hh, n(r['MW_medio']))] if hh in horas else [])
-        for ch, v in chave_h:
-            if r['grupo'] == 'SIN':
-                T_sin[(mm, ch)][t] += v
-            elif r['grupo'] in ORDEM_UF:
-                T[(mm, ch)][r['grupo']][t] += v
+    for r in tmh:
+        ts.add(r['tecnologia'])
+        TV[r['grupo']].setdefault((int(r['mes']), int(r['hora'])), {})[r['tecnologia']] = n(r['MW_medio'])
     ts = sorted(ts, key=lambda t: (ORDEM_TEC.index(t) if t in ORDEM_TEC else 99, t))
     ct = {t: TEC_COR.get(t, COR_OUTRA) for t in ts}
     nt = {t: TEC_NOME.get(t, t) for t in ts}
-    meses = [m_ for m_ in range(1, 13) if m_ in nh_mes]
+    meses = sorted({k[0] for d in V.values() for k in d})
 
-    def periodo(mm, hh):
-        return f'em {MESES[mm - 1]}/{ano}' if hh == 0 else f'às {hh}h de {MESES[mm - 1]}/{ano}'
-    for hh in [0] + list(horas):
-        un = 'GWh' if hh == 0 else 'MW médios'
-        pasta = pm if hh == 0 else ph
-        suf = '' if hh == 0 else f'_{hh}h'
-        nota = '' if hh == 0 else f' MW médio na hora {hh} (das {hh - 1}h às {hh}h) nos dias do mês.'
-        # mesma escala nos 12 meses de cada tipo de mapa
-        for fonte, nome_f, prefixo in (('ren', 'renovável', 'mapa_tipo_curtailment'),
-                                       ('hid', 'turbinável das hidrelétricas', 'mapa_tipo_curtailment_hidro')):
-            if fonte not in D:
+    def media(d, mm_lista, horas, com_dias):
+        """Média nas horas e meses dados, ponderada pelos dias de cada mês."""
+        tot, peso = collections.defaultdict(float), 0.0
+        for mm in mm_lista:
+            for h in horas:
+                x = d.get((mm, h))
+                if x is None:
+                    continue
+                vals, di = x if com_dias else (x, dias.get((mm, h), 1.0))
+                for k, v in vals.items():
+                    tot[k] += v * di
+                peso += di
+        return {k: v / peso for k, v in tot.items()} if peso else {}
+
+    # GWh no mês: classificacao_mensal.csv (mesma etapa 14)
+    G = collections.defaultdict(lambda: collections.defaultdict(lambda: (dict(), {})))
+    for r in ler(os.path.join(pc, 'classificacao_mensal.csv')) or []:
+        vals = {k: n(r.get(f'{k}_GWh')) for k in ordem_t}
+        if r['tipo'] == 'estado' and r['grupo'] in ORDEM_UF:
+            G[r['fonte']][int(r['mes'])][0][r['grupo']] = vals
+        elif r['tipo'] == 'SIN':
+            G[r['fonte']][int(r['mes'])][1].update(vals)
+    GT = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(float)))
+    for r in tmh:
+        GT[int(r['mes'])][r['grupo']][r['tecnologia']] += n(r['GWh_no_mes_nesta_hora'])
+    fontes = [('ren', 'renovável', 'mapa_tipo_curtailment'), ('hid', 'turbinável das hidrelétricas',
+                                                              'mapa_tipo_curtailment_hidro')]
+
+    def um_conjunto(dados_mes, dado_ano, sin_mes, sin_ano, ordem, cores, nomes, titulo, sub, prefixo, un, per):
+        """dados_mes[mm] = {uf: {chave: v}}; desenha os 12 meses, o quadro dos 12 e (per) o ano no período."""
+        tmax = max([sum(max(v, 0) for v in d_.values()) for d in dados_mes.values() for d_ in d.values()] + [0]) or None
+        suf = '' if per is None else '_' + per['arq']
+        pasta = pm if per is None else ph
+        for mm in meses:
+            quando = f'{MESES[mm - 1]}/{ano}' if per is None else f'{per["desc"]}, {MESES[mm - 1]}/{ano}'
+            arq = os.path.join(pasta, f'{prefixo}_{mm:02d}{suf}.png')
+            mapa_pizzas(geo, centro, dados_mes.get(mm, {}), ordem, cores, nomes, f'{titulo}, {quando}', sub,
+                        sin_mes.get(mm, {}), arq, unidade=un, periodo=f'em {quando}', tmax_fixo=tmax)
+            feitos.append(os.path.relpath(arq, saida))
+        arq = os.path.join(saida, f'{prefixo}_meses{suf}.png')
+        if mosaico_meses(geo, centro, [dados_mes.get(mm, {}) for mm in range(1, 13)], ordem, cores, nomes,
+                         f'{titulo}, mês a mês, {ano}' + ('' if per is None else f', {per["desc"]}'), sub, arq,
+                         unidade=un):
+            feitos.append(os.path.relpath(arq, saida))
+        if per is not None:
+            arq = os.path.join(pp, f'{prefixo}_{per["arq"]}.png')
+            mapa_pizzas(geo, centro, dado_ano, ordem, cores, nomes, f'{titulo}, {per["desc"]}, ano {ano}', sub,
+                        sin_ano, arq, unidade=un, periodo=f'na {per["desc"]}, média do ano'
+                        if len(per['horas']) == 1 else f'nas {per["desc"]}, média do ano')
+            feitos.append(os.path.relpath(arq, saida))
+
+    # 1) GWh no mês (todas as horas)
+    for fonte, nome_f, prefixo in fontes:
+        if fonte in G:
+            um_conjunto({mm: G[fonte][mm][0] for mm in meses}, None, {mm: G[fonte][mm][1] for mm in meses}, None,
+                        ordem_t, ck, nk, f'Vertimento {nome_f} por estado e tipo de curtailment',
+                        (TXT_REN if fonte == 'ren' else 'Vertimento turbinável (envetu). ') + base, prefixo, 'GWh', None)
+    if ts:
+        um_conjunto({mm: {u: dict(v) for u, v in GT[mm].items() if u in ORDEM_UF} for mm in meses}, None,
+                    {mm: dict(GT[mm]['SIN']) for mm in meses}, None, ts, ct, nt,
+                    'Vertimento renovável por estado e tecnologia', TXT_REN + base, 'mapa_tecnologias', 'GWh', None)
+    # 2) cada período de horas: MW médio nessas horas, em cada mês e no ano
+    for per in periodos:
+        nota = f' MW médio na {per["desc"]}' if len(per['horas']) == 1 else f' MW médio nas {per["desc"]}'
+        nota += ' (média dos dias e dos cenários).'
+        for fonte, nome_f, prefixo in fontes:
+            ufs_f = [u for (f_, u) in V if f_ == fonte and u in ORDEM_UF]
+            if not ufs_f:
                 continue
-            lista = [D[fonte][mm][hh][0] for mm in range(1, 13)]
-            tmax = max([sum(max(v, 0) for v in d_.values()) for d in lista for d_ in d.values()] + [0]) or None
-            for mm in meses:
-                uf_d, sin_d = D[fonte][mm][hh]
-                arq = os.path.join(pasta, f'{prefixo}_{mm:02d}{suf}.png')
-                mapa_pizzas(geo, centro, dict(uf_d), ordem_t, ck, nk,
-                            f'Vertimento {nome_f} por estado e tipo de curtailment, {periodo(mm, hh)}',
-                            (TXT_REN if fonte == 'ren' else 'Vertimento turbinável (envetu). ') + base + nota,
-                            sin_d, arq, unidade=un, periodo=periodo(mm, hh), tmax_fixo=tmax)
-                feitos.append(os.path.relpath(arq, saida))
-            arq = os.path.join(saida, f'{prefixo}_meses{suf}.png')
-            if mosaico_meses(geo, centro, [dict(x) for x in lista], ordem_t, ck, nk,
-                             f'Vertimento {nome_f} por estado e tipo de curtailment, mês a mês, {ano}' +
-                             ('' if hh == 0 else f', às {hh}h'), (TXT_REN if fonte == 'ren' else '') + base + nota, arq,
-                             unidade=un):
-                feitos.append(os.path.relpath(arq, saida))
+            dm = {mm: {u: media(V[(fonte, u)], [mm], per['horas'], True) for u in ufs_f} for mm in meses}
+            da = {u: media(V[(fonte, u)], meses, per['horas'], True) for u in ufs_f}
+            sm = {mm: media(V[(fonte, 'SIN')], [mm], per['horas'], True) for mm in meses}
+            sa = media(V[(fonte, 'SIN')], meses, per['horas'], True)
+            um_conjunto(dm, da, sm, sa, ordem_t, ck, nk, f'Vertimento {nome_f} por estado e tipo de curtailment',
+                        (TXT_REN if fonte == 'ren' else 'Vertimento turbinável (envetu). ') + base + nota, prefixo,
+                        'MW médios', per)
         if ts:
-            lista = [T[(mm, hh)] for mm in range(1, 13)]
-            tmax = max([sum(d_.values()) for d in lista for d_ in d.values()] + [0]) or None
-            if True:
-                for mm in meses:
-                    arq = os.path.join(pasta, f'mapa_tecnologias_{mm:02d}{suf}.png')
-                    mapa_pizzas(geo, centro, {u: dict(v) for u, v in T[(mm, hh)].items()}, ts, ct, nt,
-                                f'Vertimento renovável por estado e tecnologia, {periodo(mm, hh)}', TXT_REN + base + nota,
-                                dict(T_sin[(mm, hh)]), arq, unidade=un, periodo=periodo(mm, hh), tmax_fixo=tmax)
-                    feitos.append(os.path.relpath(arq, saida))
-                arq = os.path.join(saida, f'mapa_tecnologias_meses{suf}.png')
-                if mosaico_meses(geo, centro, [{u: dict(v) for u, v in d.items()} for d in lista], ts, ct, nt,
-                                 f'Vertimento renovável por estado e tecnologia, mês a mês, {ano}' +
-                                 ('' if hh == 0 else f', às {hh}h'), TXT_REN + base + nota, arq, unidade=un):
-                    feitos.append(os.path.relpath(arq, saida))
+            ufs_t = [u for u in TV if u in ORDEM_UF]
+            dm = {mm: {u: media(TV[u], [mm], per['horas'], False) for u in ufs_t} for mm in meses}
+            da = {u: media(TV[u], meses, per['horas'], False) for u in ufs_t}
+            sm = {mm: media(TV['SIN'], [mm], per['horas'], False) for mm in meses}
+            sa = media(TV['SIN'], meses, per['horas'], False)
+            um_conjunto(dm, da, sm, sa, ts, ct, nt, 'Vertimento renovável por estado e tecnologia',
+                        TXT_REN + base + nota, 'mapa_tecnologias', 'MW médios', per)
     return feitos
 
 
@@ -456,7 +472,9 @@ def main():
     p.add_argument('caso')
     p.add_argument('--ano', type=int, default=2030)
     p.add_argument('--saida')
-    p.add_argument('--sem-mensal', action='store_true', help='não faz os mapas por mês e por hora (13h e 19h)')
+    p.add_argument('--sem-mensal', action='store_true', help='não faz os mapas por mês e nas horas escolhidas')
+    p.add_argument('--horas', help='horas dos mapas por hora, ex.: "19", "18-22" ou "13 18-22" (padrão: as escolhidas '
+                                   'no rodar_tudo, em resultados_uf\\horas_analise.txt; sem elas, 13 19)')
     a = p.parse_args()
     res = achar_resultados(a.caso)
     if res is None:
@@ -538,9 +556,9 @@ def main():
                 w.writerow(linha)
     feitos.append('mapa_vertimento_uf.csv')
     if not a.sem_mensal:
-        print('Mapas por mês e às 13h e 19h de cada mês...')
-        mens = mapas_mensais(res, geo, centro, saida, a.ano)
-        print(f'  {len(mens)} mapas por mês e hora (pastas por_mes e por_mes_hora; mosaicos *_meses*.png)')
+        print('Mapas por mês e nas horas escolhidas...')
+        mens = mapas_mensais(res, geo, centro, saida, a.ano, periodos_do_caso(res, a.horas))
+        print(f'  {len(mens)} mapas por mês e hora (pastas por_mes, por_mes_hora e por_periodo; quadros *_meses*.png)')
         feitos += [x for x in mens if 'meses' in x]
     print(f'Pronto: {len(feitos)} arquivos em {saida}')
     for x in feitos:
