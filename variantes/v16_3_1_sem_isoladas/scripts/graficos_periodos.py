@@ -38,6 +38,9 @@ from classificacao_vertimento import CLASSES, CHAVES                            
 ORDEM_TEC = ['Eolica', 'Solar', 'GD Solar', 'Biomassa', 'Outras GD', 'PCH']
 COR = {ch: c for (_, _, c), ch in zip(CLASSES, CHAVES)}
 NOME = {ch: nm for (_, nm, _), ch in zip(CLASSES, CHAVES)}
+CURTO = {'gargalo_conexao': 'gargalo de conexão', 'gargalo_rede': 'gargalo de rede', 'gargalo_soma_circuitos':
+         'gargalo por soma de circuitos', 'excesso_sistema': 'excesso no sistema', 'restricao_operativa':
+         'restrição operativa'}
 
 
 def br(x, c=0):
@@ -62,6 +65,11 @@ def ordem_tec(ts):
     return sorted(ts, key=lambda t: (ORDEM_TEC.index(t) if t in ORDEM_TEC else 99, t))
 
 
+def formato(ax, eixo):
+    from matplotlib.ticker import FuncFormatter
+    (ax.xaxis if eixo == 'x' else ax.yaxis).set_major_formatter(FuncFormatter(lambda v, _: br(v)))
+
+
 def barras_empilhadas(ax, rotulos, dados, chaves, cores, nomes, horizontal=True, fmt_total=True):
     """dados[chave] = array por rótulo."""
     pos = np.arange(len(rotulos))
@@ -84,9 +92,11 @@ def barras_empilhadas(ax, rotulos, dados, chaves, cores, nomes, horizontal=True,
     if horizontal:
         ax.set_yticks(pos, rotulos)
         ax.grid(axis='x', color=GRADE, linewidth=0.6)
+        formato(ax, 'x')
     else:
         ax.set_xticks(pos, rotulos)
         ax.grid(axis='y', color=GRADE, linewidth=0.6)
+        formato(ax, 'y')
     ax.set_axisbelow(True)
     for sp in ('top', 'right'):
         ax.spines[sp].set_visible(False)
@@ -171,7 +181,8 @@ def main():
             for yy, v in zip(y, vals):
                 ax.text(v, yy, f'  {br(v)} GWh ({br(100 * v / tot, 1) if tot else "0"}%)', va='center', fontsize=8.5,
                         color=TEXTO)
-            ax.set_yticks(y, [NOME[ch] for ch in CHAVES], fontsize=8.5)
+            ax.set_yticks(y, [CURTO[ch] for ch in CHAVES], fontsize=8.5)
+            formato(ax, 'x')
             ax.set_xlim(0, max(vals + [1e-9]) * 1.5)
             ax.set_title(f'{tit}: {br(tot)} GWh nessas horas', loc='left', fontsize=10.5)
             ax.grid(axis='x', color=GRADE, linewidth=0.6)
@@ -187,6 +198,7 @@ def main():
             axs[2].text(tt[t], yy, f'  {br(tt[t])} GWh' + (f' ({br(pct, 1)}% vertido)' if tg else ''), va='center',
                         fontsize=8.5, color=TEXTO)
         axs[2].set_yticks(y, [nome_t[t] for t in ts], fontsize=8.5)
+        formato(axs[2], 'x')
         axs[2].set_xlim(0, max(list(tt.values()) + [1e-9]) * 1.6)
         axs[2].set_title('Vertimento renovável por tecnologia', loc='left', fontsize=10.5)
         axs[2].grid(axis='x', color=GRADE, linewidth=0.6)
@@ -197,7 +209,7 @@ def main():
         fig.text(0.01, 0.9, f'GWh = soma só dessas horas nos dias do ano (média dos cenários); {br(horas_ano)} horas no '
                  f'ano. Renovável {TXT_GD_LONGO}. % vertido = vertimento ÷ (geração + vertimento).', fontsize=8.5,
                  color=TEXTO2)
-        fig.subplots_adjust(left=0.13, right=0.98, top=0.82, bottom=0.08, wspace=0.75)
+        fig.subplots_adjust(left=0.11, right=0.97, top=0.82, bottom=0.08, wspace=0.62)
         arq = os.path.join(saida, 'resumo_SIN.png')
         fig.savefig(arq, dpi=120)
         plt.close(fig)
