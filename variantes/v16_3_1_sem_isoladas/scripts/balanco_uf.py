@@ -26,6 +26,8 @@ Por subsistema (barras do subsistema), usa também gergnd/businj_subsistema_hora
 e o vertimento entre/dentro/excesso do gargalo_subsistema (etapa 9).
 SIN completo: gergnd/businj_sin_horario.csv (etapa 1) e o vertimento por gargalo/excesso somado dos estados.
 Saída: <caso>\\resultados_uf\\balanco_uf (estados), ...\\balanco_subsistema e ...\\balanco_sin
+v16_3_1: em cada uma, por_mes\\balanco_<grupo>_meses.png (balanço por hora do dia em cada um dos 12 meses,
+com o vertido às 13h e às 19h) e por_mes\\balanco_mes_hora_<grupo>.csv (MW médio de cada mês e hora).
 """
 import argparse
 import collections
@@ -235,8 +237,9 @@ def main():
                     G['agg']['batd'][(e, c)] = Db @ G['M']['bat']
         print(f'  {MESES[mes_ano(hid, e)[0] - 1]}/{a.ano} ok - {time.time() - t0:.0f} s')
 
+    mes_de = {e: mes_ano(hid, e)[0] for e in estagios}
     for G in ativos:
-        balanco_grupo(G, estagios, n_cen, a.ano, a.limiar_sin if G['chave'] == 'sin' else 1.0)
+        balanco_grupo(G, estagios, n_cen, a.ano, a.limiar_sin if G['chave'] == 'sin' else 1.0, mes_de)
     print('Fim. Arquivos em', ', '.join(G['saida'] for G in ativos))
 
 
@@ -315,7 +318,72 @@ def br_num(x, c=0):
     return f'{x:,.{c}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
-def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
+def balanco_mensal(G, uf, S, hd, mes, causas, bats, cor, rot_c, n_cen, ano, saida, linhas):
+    """v16_3_1: o balanço médio por hora do dia em cada mês (12 painéis, mesma escala) e as linhas do CSV."""
+    horas = np.arange(1, 25)
+    comps = ('hid', 'ter') + bats[:1] + ('ren',) + tuple(causas)
+    meses = [m_ for m_ in range(1, 13) if (mes == m_).any()]
+    med = {}
+    for m_ in meses:
+        mm = mes == m_
+        med[m_] = {k: np.array([S[k][mm & (hd == h)].mean() if (mm & (hd == h)).any() else 0.0 for h in range(24)])
+                   for k in comps + ('carga',) + (('batc',) if bats else ())}
+        for h in range(24):
+            linha = {G['chave']: uf, 'mes': m_, 'hora': h + 1}
+            for k, v in med[m_].items():
+                linha[f'{k}_MW_medio'] = round(float(v[h]), 1)
+            linha['vertido_GWh_no_mes_nesta_hora'] = round(
+                float(sum(S[c][(mes == m_) & (hd == h)].sum() for c in causas)) / n_cen / 1000, 3)
+            linhas.append(linha)
+    topo = max(max(sum(med[m_][k] for k in comps).max(), (med[m_]['carga'] + med[m_].get('batc', 0)).max())
+               for m_ in meses) * 1.08
+    fig, axs = plt.subplots(3, 4, figsize=(20, 13.5), sharey=True)
+    for i, ax in enumerate(axs.flat):
+        m_ = i + 1
+        if m_ not in med:
+            ax.axis('off')
+            continue
+        d = med[m_]
+        base = np.zeros(24)
+        for k in comps:
+            ax.bar(horas, d[k], bottom=base, width=0.82, color=cor[k], edgecolor=FUNDO, linewidth=0.4,
+                   hatch='//' if k in causas else None, label=rot_c[k] if i == 0 else None)
+            base += d[k]
+        if bats:
+            ax.bar(horas, d['batc'], bottom=d['carga'], width=0.4, color=COR['batc'],
+                   label=ROT['batc'] + ' (acima da carga)' if i == 0 else None)
+        ax.plot(horas, d['carga'], color=COR['carga'], lw=1.8, marker='o', ms=2,
+                label=f'carga {G["artigo"]}' if i == 0 else None)
+        for h_ in (13, 19):
+            ax.axvline(h_, color=TEXTO2, lw=0.6, ls=':')
+        vert = sum(S[c][mes == m_].sum() for c in causas) / n_cen / 1000
+        v13, v19 = (sum(d[c][h_ - 1] for c in causas) for h_ in (13, 19))
+        ax.set_title(f'{MESES[m_ - 1]}: vertido {br_num(vert)} GWh no mês\nàs 13h: {br_num(v13)} MW; às 19h: '
+                     f'{br_num(v19)} MW', loc='left', fontsize=9.5)
+        ax.set_xticks(horas, [str(h) if h % 3 == 1 else '' for h in horas], fontsize=8)
+        ax.set_xlim(0.4, 24.6)
+        ax.set_ylim(0, topo)
+        from matplotlib.ticker import FuncFormatter
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: br_num(v)))
+        ax.grid(axis='y', color=GRADE, linewidth=0.5)
+        ax.set_axisbelow(True)
+        if i % 4 == 0:
+            ax.set_ylabel('MW médio')
+    fig.legend(loc='lower center', ncol=8, fontsize=9, frameon=False, bbox_to_anchor=(0.5, 0.005))
+    fig.suptitle(f'{G["titulo"](uf)} — balanço {G["artigo"]} por hora do dia em cada mês, {ano}', x=0.01, ha='left',
+                 fontsize=14, fontweight='bold')
+    fig.text(0.01, 0.945, f'MW médio de cada hora do dia nos dias do mês ({n_cen} cenários). Geração por fonte '
+             f'empilhada; hachurado no topo = vertido (renovável + turbinável das hidrelétricas, como no balanço anual); '
+             f'linha preta = carga {G["artigo"]}. Linhas pontilhadas: horas 13 (12h-13h) e 19 (18h-19h). Mesma escala '
+             f'nos 12 meses. Renovável {TXT_GD_LONGO}.', fontsize=8.5,
+             color=TEXTO2)
+    fig.subplots_adjust(left=0.04, right=0.99, top=0.9, bottom=0.08, hspace=0.42, wspace=0.05)
+    os.makedirs(os.path.join(saida, 'por_mes'), exist_ok=True)
+    fig.savefig(os.path.join(saida, 'por_mes', f'balanco_{uf}_meses.png'), dpi=105)
+    plt.close(fig)
+
+
+def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0, mes_de=None):
     """Gráficos e CSV do balanço para cada estado ou subsistema (G = configuração do grupo)."""
     itens, agg, artigo = G['itens'], G['agg'], G['artigo']
     causas = [c[0] for c in G['causas']]
@@ -332,6 +400,7 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
 
     resumo = []
     tot_hora = []
+    linhas_mes = []
     for uf in itens:
         bats = ('batd', 'batc') if G.get('com_bat') else ()
         chaves = ('ren', 'hid', 'ter', 'carga', 'inj') + bats + tuple(causas)
@@ -491,7 +560,17 @@ def balanco_grupo(G, estagios, n_cen, ano, limiar=1.0):
         fig.savefig(os.path.join(saida, f'balanco_{uf}.png'), dpi=115)
         plt.close(fig)
         total_por_hora(G, uf, S, hd, causas, cor, rot_c, n_cen, ano, saida, tot_hora)
+        if mes_de:
+            balanco_mensal(G, uf, S, hd, np.array([mes_de.get(x, 0) for x in est]), causas, bats, cor, rot_c, n_cen,
+                           ano, saida, linhas_mes)
 
+    if linhas_mes:
+        with open(os.path.join(saida, 'por_mes', G['csv'].replace('balanco_situacao', 'balanco_mes_hora')), 'w',
+                  encoding='utf-8-sig', newline='') as f:
+            campos = list(dict.fromkeys(k for ln in linhas_mes for k in ln))
+            w = csv.DictWriter(f, fieldnames=campos, restval='')
+            w.writeheader()
+            w.writerows(linhas_mes)
     if tot_hora:
         with open(os.path.join(saida, G['csv'].replace('balanco_situacao', 'curtailment_total_por_hora')), 'w',
                   encoding='utf-8-sig', newline='') as f:

@@ -52,6 +52,8 @@ Saídas em <caso>\\resultados_uf\\motivo_restricao:
   motivo_restricao_usinas.csv             cada usina: vertimento por razão e o elemento que mais a prende
   motivo_restricao_usinas_por_elemento.csv  cada elemento: as usinas atribuídas a ele (para conferir)
   motivo_restricao_gd.csv                 contribuição da geração distribuída (GD) em cada razão e por tecnologia
+  motivo_restricao_elementos_mes_hora.csv cada elemento, em cada mês e às 13h e 19h: MW médio atribuído e % das
+                                          horas no limite separando preços (para os mapas da rede mensais)
   conexao_limite_x_potencia.csv           elementos de conexão: limite do deck x potência instalada atrás
 No fim, refaz os mapas da rede (etapa 19), que mostram o vertimento atribuído aqui a cada circuito.
   motivo_restricao_razao.csv              MWmed e GWh por razão, por grupo
@@ -350,6 +352,11 @@ def main():
     RU = np.zeros((nU, len(RAZOES)))                 # MWh por usina e razão
     UE_k, UE_v = np.zeros(0, np.int64), np.zeros(0)  # MWh por par (elemento, usina): chave = elemento * nU + usina
     horas_lim = np.zeros(nE)                         # horas x cenários no limite separando preços
+    # v16_3_1: por mês e às 13h e 19h (mapas da rede mensais): [elemento, mês, (mês todo | 13h | 19h)]
+    H_SLOT = {12: 1, 18: 2}                          # índice da hora no dia (0 = 00h-01h) -> posição
+    acc_mh = np.zeros((nE, 12, 3))                   # MWh atribuídos (SIN)
+    lim_mh = np.zeros((nE, 12, 3))                   # horas x cenários no limite separando preços
+    n_mh3 = np.zeros((12, 3))                        # horas x cenários de cada mês e hora
     blk_k, blk_v = [], []
 
     def somar(X, quem, idx_elem=None, j_raz=None):
@@ -434,6 +441,9 @@ def main():
                 o = np.argsort(H_, kind='stable')
                 H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_ = (x[o] for x in (H_, E_, PL_, SL_, C_, LN_, BV_, FS_, CX_))
                 np.add.at(horas_lim, E_, 1)
+                np.add.at(lim_mh[:, m - 1, 0], E_, 1)
+                for h_, j_ in H_SLOT.items():
+                    np.add.at(lim_mh[:, m - 1, j_], E_[H_ % 24 == h_], 1)
                 ini = np.searchsorted(H_, np.arange(nh + 1))
             else:
                 ini = np.zeros(nh + 1, int)
@@ -488,6 +498,9 @@ def main():
                         best_c[tem] = cj
                         best_e[tem] = base_soma + j
                 somar(x, q, idx_elem=best_e)
+                np.add.at(acc_mh[:, m - 1, 0], best_e, x)
+                if hh % 24 in H_SLOT:
+                    np.add.at(acc_mh[:, m - 1, H_SLOT[hh % 24]], best_e, x)
                 for j in (J_CX, J_EL, J_SEM):
                     raz_m[m - 1, j] += x[j_elem[best_e] == j].sum()
             if blk_k:
@@ -497,6 +510,9 @@ def main():
                 blk_k.clear()
                 blk_v.clear()
             horas_m[m - 1] += nh
+            n_mh3[m - 1, 0] += nh
+            for h_, j_ in H_SLOT.items():
+                n_mh3[m - 1, j_] += int((np.arange(nh) % 24 == h_).sum())
             n_horas += nh
         print(f'  {MESES[m - 1]}/{a.ano} ok - {time.time() - t0:.0f} s')
 
@@ -609,6 +625,21 @@ def main():
     if tot_all > 0:
         print(f'  geração distribuída (GD): {br(tot_gd, 0)} MWmed de {br(tot_all, 0)} ({br(100 * tot_gd / tot_all, 1)}%); '
               f'na razão elétrica: {br(RUm[gd_u][:, [J_CX, J_EL, J_SEM]].sum(), 0)} MWmed  (motivo_restricao_gd.csv)')
+    # por mês e às 13h e 19h (mapas da rede mensais)
+    with open(os.path.join(saida, 'motivo_restricao_elementos_mes_hora.csv'), 'w', encoding='utf-8-sig',
+              newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['elemento', 'tipo_elemento', 'classe', 'uf_de', 'uf_para', 'mes', 'periodo',
+                    'MWmed_atribuido', 'pct_horas_no_limite_separando_precos'])
+        for i in np.nonzero((acc_mh.sum(axis=(1, 2)) > 0) | (lim_mh.sum(axis=(1, 2)) > 0))[0]:
+            e_ = elems[i]
+            for mm in range(12):
+                for j_, per in enumerate(('mes', '13h', '19h')):
+                    nn = n_mh3[mm, j_]
+                    if nn <= 0 or (acc_mh[i, mm, j_] <= 0 and lim_mh[i, mm, j_] <= 0):
+                        continue
+                    w.writerow([e_['nome'], ROT_TIPO[e_['tipo']], CLASSE[j_elem[i]], e_['uf_de'], e_['uf_para'], mm + 1,
+                                per, round(acc_mh[i, mm, j_] / nn, 3), round(100 * lim_mh[i, mm, j_] / nn, 2)])
     with open(os.path.join(saida, 'motivo_restricao_mensal_SIN.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(['mes'] + [f'{k}_MWmed' for k, _, _ in RAZOES])

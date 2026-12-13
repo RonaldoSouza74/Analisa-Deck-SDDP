@@ -650,6 +650,22 @@ def main():
             if u:
                 D.imagem(f'Mapa da rede: {u}', f'mapas_rede/por_estado/mapa_rede_{u}.png', notas=nota_rede)
         D.imagem('Somas de circuitos no limite e vertimento coincidente', 'classificacao_vertimento/somas_responsaveis.png')
+        # v16_3_1: mês a mês e às 13h e 19h (os mapas de cada mês e hora estão nas pastas por_mes e por_mes_hora)
+        if os.path.exists(os.path.join(res, 'mapas', 'mapa_tipo_curtailment_meses.png')):
+            D.secao('Mês a mês e às 13h e 19h', 'Mapas e balanço de cada mês do ano')
+            nota_m = ('Os 12 meses na mesma escala. Os mapas de cada mês em tamanho grande estão em mapas\\por_mes e '
+                      'mapas\\por_mes_hora; os mapas da rede de cada mês em mapas_rede\\por_mes.')
+            for suf, quando in (('', 'GWh no mês'), ('_13h', 'às 13h (MW médio)'), ('_19h', 'às 19h (MW médio)')):
+                D.imagem(f'Vertimento renovável por estado e tipo de curtailment, mês a mês, {quando}',
+                         f'mapas/mapa_tipo_curtailment_meses{suf}.png', notas=nota_m)
+                D.imagem(f'Vertimento renovável por estado e tecnologia, mês a mês, {quando}',
+                         f'mapas/mapa_tecnologias_meses{suf}.png', notas=nota_m)
+                D.imagem(f'Vertimento turbinável das hidrelétricas por estado e tipo, mês a mês, {quando}',
+                         f'mapas/mapa_tipo_curtailment_hidro_meses{suf}.png', notas=nota_m)
+            D.imagem('SIN completo: balanço por hora do dia em cada mês', 'balanco_sin/por_mes/balanco_SIN_meses.png',
+                     notas='MW médio de cada hora do dia em cada mês; vertido = renovável + turbinável das '
+                           'hidrelétricas. Os balanços de cada estado e subsistema estão em balanco_uf\\por_mes e '
+                           'balanco_subsistema\\por_mes.')
 
     # C3. diagnósticos: hidrelétricas que mais vertem e termelétricas nas horas com excesso
     dh = ler_csv(os.path.join(res, 'diagnostico_hidro', 'diagnostico_hidro_resumo.csv')) or []

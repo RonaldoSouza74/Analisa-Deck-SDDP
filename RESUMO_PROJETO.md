@@ -356,3 +356,9 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   fica fora); conexão no mapa = quadrado/tracejado; barras com % de GD. A etapa 20 refaz os mapas no fim
   (`--sem-mapas`), e grava `motivo_restricao_gd.csv`. Novo `comparar_versoes.py` + `rodar_comparar_versoes.bat`
   (G = guardar classificação v16_3, C = comparar com v16_3_1, com a GD por classe): no teste 335 OK de 335.
+- 13/12 (2): MÊS A MÊS e às 13h/19h (hora 13 = 12h-13h). Etapa 14: acumuladores mês x hora → classificacao_mes_hora.csv,
+  vertimento_tecnologia_mes_hora.csv, classificacao_usinas_mes.csv. Etapa 18: mapas por mês (por_mes), às 13h/19h
+  (por_mes_hora) e mosaicos 12 meses (*_meses*.png), mesma escala nos 12 meses. Etapa 10: balanco_<grupo>_meses.png e
+  balanco_mes_hora_*.csv em por_mes (vertido = ren + hidro, como o balanço anual: o horário da etapa 6 soma os dois).
+  Etapa 20: motivo_restricao_elementos_mes_hora.csv; etapa 19: mapas da rede por mês/13h/19h (SIN + 4 estados).
+  Apresentação: seção "Mês a mês e às 13h e 19h". Rodar de novo a partir da etapa 10.

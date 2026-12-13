@@ -32,6 +32,9 @@ Saídas em <caso>\\resultados_uf\\mapas_rede:
   mapa_rede_SIN_hidro.png          o mesmo para o vertimento turbinável das hidrelétricas
   por_estado\\mapa_rede_<UF>.png    o mesmo, aproximado em cada estado com vertimento relevante
   barras_vertimento_mapa.csv       barra, estado, coordenadas (e se é do deck ou estimada), GWh por tipo
+  por_mes\\mapa_rede_<SIN|UF>_MM.png, _MM_13h.png, _MM_19h.png   v16_3_1: o mesmo em cada mês (GWh no mês) e às
+                                   13h e 19h de cada mês (MW médio), para o SIN e os 4 estados que mais vertem;
+                                   circuitos: % das horas no limite separando preços e MWmed atribuído (etapa 20)
   circuitos_mapa.csv               circuito, estados, coordenadas das pontas, % horas no limite,
                                    carregamento máximo e vertimento coincidente
 
@@ -47,7 +50,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import pasta_base, eh_gd                                               # noqa: E402
-from graficos_uf import ORDEM_UF, TEXTO, TEXTO2, plt, np                           # noqa: E402
+from graficos_uf import ORDEM_UF, MESES, TEXTO, TEXTO2, plt, np                    # noqa: E402
 from gargalo_linhas import circuitos_do_ano                                        # noqa: E402
 
 TIPOS = [('gargalo_conexao', 'gargalo de conexão (radial só de geração)', '#1baf7a'),
@@ -165,7 +168,7 @@ def fundo(ax, geo, destaque=None):
 # ----------------------------------------------------------------------------
 # dados
 # ----------------------------------------------------------------------------
-def barras_com_vertimento(usinas, ren, hid, fonte):
+def barras_com_vertimento(usinas, ren, hid, fonte, avisar=True):
     """{codigo da barra: dict(GWh por tipo, total, n_usinas)} somando as usinas da fonte."""
     d = {}
     sem = 0
@@ -184,7 +187,7 @@ def barras_com_vertimento(usinas, ren, hid, fonte):
         x['n_usinas'] += 1
         if eh_gd(r['usina'], r.get('tecnologia', '')):
             x['gd'] += n(r.get('total_GWh'))
-    if sem:
+    if sem and avisar:
         print(f'  AVISO: {sem} usinas ({fonte}) sem barra nas tabelas: ficam fora do mapa')
     return d
 
@@ -241,7 +244,8 @@ def circuitos_carregados(rs, circ, pos, e20=None):
 # ----------------------------------------------------------------------------
 # desenho
 # ----------------------------------------------------------------------------
-def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_circ=30, n_barras=10):
+def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_circ=30, n_barras=10, unidade='GWh',
+             periodo='no ano', rot_pct='% das horas do ano no limite'):
     from matplotlib.colors import LinearSegmentedColormap, Normalize
     from matplotlib.lines import Line2D
     cmap = LinearSegmentedColormap.from_list('c', CIRC_CMAP)
@@ -330,15 +334,16 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
         hs += [Line2D([], [], marker='s', ls='--', color=CIRC_CMAP[2], markeredgecolor=TEXTO, markersize=6,
                       label='CONEXÃO de usina: quadrado ou traço tracejado (radial só de geração)')]
     la.legend(handles=hs, loc='upper left', bbox_to_anchor=(0, 1.0), fontsize=7.8, frameon=False, ncol=1,
-              title='Barra: cor = tipo de vertimento que mais pesou; tamanho = GWh', title_fontsize=8,
+              title=f'Barra: cor = tipo de vertimento que mais pesou; tamanho = {unidade}', title_fontsize=8,
               alignment='left')
     cax = fig.add_axes([0.635, 0.725, 0.22, 0.011])
     cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation='horizontal')
     cb.outline.set_visible(False)
     cb.ax.tick_params(labelsize=7.5, colors=TEXTO2)
-    cb.set_label('Circuito: % das horas do ano no limite (traço mais grosso = mais horas)', fontsize=7.8, color=TEXTO2)
+    cb.set_label(f'Circuito: {rot_pct} (traço mais grosso = mais horas)', fontsize=7.8, color=TEXTO2)
     y = 0.745
-    la.text(0, y, 'Barras que mais vertem (GWh no ano)', fontsize=10, fontweight='bold', color=TEXTO, va='top')
+    la.text(0, y, f'Barras que mais vertem ({unidade} {periodo})', fontsize=10, fontweight='bold', color=TEXTO,
+            va='top')
     y -= 0.032
     if B:
         for i, b in enumerate(ordem[:n_barras]):
@@ -347,7 +352,7 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
             la.text(0, y + 0.004, '●', color=k[2], fontsize=10, va='top')
             est = '' if pos[b][2] == 'deck' else ' *'
             gd = f', GD {br(100 * v["gd"] / v["total"])}%' if v.get('gd', 0) > 0 and v['total'] > 0 else ''
-            la.text(0.03, y, f'B{i + 1}  {nome_barra.get(b, b)} ({uf_barra.get(b, "?")}){est}: {br(v["total"], 1)} GWh, '
+            la.text(0.03, y, f'B{i + 1}  {nome_barra.get(b, b)} ({uf_barra.get(b, "?")}){est}: {br(v["total"], 1)} {unidade}, '
                     f'{v["n_usinas"]} usina{"s" if v["n_usinas"] > 1 else ""}{gd}', fontsize=7.6, color=TEXTO, va='top')
             y -= 0.022
     else:
@@ -398,7 +403,7 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
             la.text(0, y, 'nenhum circuito monitorado no limite', fontsize=8, color=TEXTO2, va='top')
     fig.suptitle(titulo, x=0.01, y=0.975, ha='left', fontsize=14, fontweight='bold')
     fig.text(0.01, 0.93, sub, fontsize=8.5, color=TEXTO2)
-    fig.text(0.01, 0.008, 'Tamanho da barra = GWh vertidos no ano (média dos cenários); GD = parte da geração '
+    fig.text(0.01, 0.008, f'Tamanho da barra = {unidade} vertidos {periodo} (média dos cenários); GD = parte da geração '
              'distribuída. * = posição estimada pelas barras vizinhas na rede (contorno tracejado; circuito em traço '
              'fino), pois o gcbus.dat do deck não tem a coordenada dela. Circuitos: só os monitorados com limite.' +
              ('\nMWmed atribuídos (etapa 20): cada MWh vertido vai para um único elemento; as somas de circuitos '
@@ -410,6 +415,65 @@ def desenhar(geo, pos, nome_barra, uf_barra, B, C, titulo, sub, arq, uf=None, n_
 
 
 # ----------------------------------------------------------------------------
+def mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, circ, e20, ano, estados):
+    """v16_3_1: mapas da rede em cada mês (GWh no mês) e às 13h e 19h de cada mês (MW médio), para o SIN e os
+    estados da lista. Barras: classificacao_usinas_mes.csv (etapa 14). Circuitos: % das horas no limite separando
+    preços e MWmed atribuído em cada mês e hora (motivo_restricao_elementos_mes_hora.csv, etapa 20)."""
+    um = ler(os.path.join(res, 'classificacao_vertimento', 'classificacao_usinas_mes.csv'))
+    if not um:
+        print('  AVISO: sem classificacao_usinas_mes.csv (etapa 14 da v16_3_1): mapas da rede por mês não feitos.')
+        return []
+    em = ler(os.path.join(res, 'motivo_restricao', 'motivo_restricao_elementos_mes_hora.csv'))
+    if em is None:
+        print('  AVISO: sem motivo_restricao_elementos_mes_hora.csv (etapa 20): mapas por mês só com as barras.')
+    por_b = collections.defaultdict(list)
+    for r in um:
+        por_b[(int(r['mes']), r['periodo'])].append(r)
+    por_c = collections.defaultdict(list)
+    for r in em or []:
+        td = 'linha' if r['tipo_elemento'].startswith(('linha', 'Linha')) else \
+            'trafo' if r['tipo_elemento'].startswith(('transformador', 'Transformador')) else None
+        c = circ.get((td, r['elemento'])) if td else None
+        if not c or c.get('de') not in pos or c.get('para') not in pos:
+            continue
+        p1, p2 = pos[c['de']], pos[c['para']]
+        x = e20.get(r['elemento']) if e20 is not None and r['elemento'] in e20 else None
+        por_c[(int(r['mes']), r['periodo'])].append(dict(
+            tipo=td, nome=r['elemento'], de=c['de'], para=c['para'], uf_de=r['uf_de'], uf_para=r['uf_para'],
+            x1=p1[0], y1=p1[1], x2=p2[0], y2=p2[1], estimada=p1[2] != 'deck' or p2[2] != 'deck',
+            pct=n(r['pct_horas_no_limite_separando_precos']), vert=0.0, mw=n(r['MWmed_atribuido']), mw_gd=0.0,
+            classe=x['classe'] if x else ('conexao' if r['classe'].startswith('conex') else 'rede'),
+            fonte_cx=x['fonte_cx'] if x else ''))
+    for v in por_c.values():
+        v.sort(key=lambda c: (-c['pct'], -c['mw']))
+    pasta = os.path.join(saida, 'por_mes')
+    os.makedirs(pasta, exist_ok=True)
+    feitos = []
+    meses = sorted({k[0] for k in por_b})
+    for mm in meses:
+        nome_m = f'{MESES[mm - 1]}/{ano}'
+        for per in ('mes', '13h', '19h'):
+            B = barras_com_vertimento(por_b.get((mm, per), []), ren, hid, 'ren', avisar=False)
+            C = por_c.get((mm, per), [])
+            if per == 'mes':
+                un, periodo, quando, suf = 'GWh', f'em {nome_m}', nome_m, ''
+                rot_pct = '% das horas do mês no limite separando preços'
+            else:
+                h_ = int(per[:-1])
+                un, periodo, quando, suf = 'MW médios', f'às {h_}h de {nome_m}', f'{nome_m}, às {h_}h', f'_{per}'
+                rot_pct = f'% das horas {h_} do mês no limite separando preços'
+            sub = (f'Vertimento renovável {periodo}. Barras: vertimento das usinas ligadas a cada barra (etapa 14). '
+                   'Circuitos: % das horas no limite separando preços e MWmed atribuído (etapa 20).' +
+                   ('' if per == 'mes' else f' Hora {per[:-1]} = das {int(per[:-1]) - 1}h às {per[:-1]}.'))
+            for uf in [None] + list(estados):
+                nome_g = 'SIN completo' if uf is None else uf
+                arq = os.path.join(pasta, f'mapa_rede_{"SIN" if uf is None else uf}_{mm:02d}{suf}.png')
+                desenhar(geo, pos, nome_barra, uf_barra, B, C, f'Onde verte e circuitos no limite: {nome_g}, {quando}',
+                         sub, arq, uf=uf, n_circ=30 if uf is None else 15, unidade=un, periodo=periodo, rot_pct=rot_pct)
+                feitos.append(os.path.relpath(arq, saida))
+    return feitos
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('caso')
@@ -418,6 +482,9 @@ def main(argv=None):
     p.add_argument('--circuitos', type=int, default=30, help='quantos circuitos mais carregados desenhar (padrão 30)')
     p.add_argument('--estados', type=int, default=10, help='mapas aproximados dos N estados com mais vertimento')
     p.add_argument('--deck', help='pasta do deck (padrão: a do caso)')
+    p.add_argument('--meses-estados', type=int, default=4,
+                   help='mapas por mês e às 13h e 19h: SIN e os N estados que mais vertem (padrão 4; 0 = só o SIN)')
+    p.add_argument('--sem-mensal', action='store_true', help='não faz os mapas por mês e por hora')
     a = p.parse_args(argv)
     caso = a.caso.strip().strip('"')
     res = achar_resultados(caso, os.path.join('classificacao_vertimento', 'classificacao_usinas.csv'))
@@ -515,6 +582,11 @@ def main(argv=None):
                         c.get('classe', '') if c.get('mw') is not None else '', c.get('fonte_cx', ''),
                         round(c['mw'], 3) if c.get('mw') is not None else '', round(c.get('mw_gd', 0), 3)])
     feitos += ['barras_vertimento_mapa.csv', 'circuitos_mapa.csv']
+    if not a.sem_mensal:
+        est_m = [u for u, t in tot_uf.most_common(a.meses_estados) if u in ORDEM_UF and t > 0]
+        print(f'Mapas da rede por mês e às 13h e 19h (SIN{", " + ", ".join(est_m) if est_m else ""})...')
+        mens = mapas_mensais_rede(res, saida, geo, pos, nome_barra, uf_barra, ren, hid, circ, e20, a.ano, est_m)
+        print(f'  {len(mens)} mapas em {os.path.join(saida, "por_mes")}')
     print(f'Pronto: {len(feitos)} arquivos em {saida}')
     for x in feitos:
         print('  ' + x)
