@@ -9,8 +9,8 @@ Análise do vertimento (curtailment) de renováveis e hidrelétricas no SIN a pa
   `scripts/LEIAME.txt`. Pacotes para baixar em `downloads/`.
 - **Situação em 14/12/2026:** versão em uso **v16_3_2** (somas de circuitos pelo efeito no CMO de cada barra, etapa 14
   com o gargalo dividido em conexão / rede / soma pela mesma regra da etapa 20, e o antigo "sem elemento
-  identificado" com nome). Rodada completa do PDE 2036 (ano 2036, 100 cenários) feita e conferida. O código da
-  v16_3_2 ainda está só no computador do usuário (ver `RESUMO_PROJETO.md`).
+  identificado" com nome). Rodada completa do PDE 2036 (ano 2036, 100 cenários) feita e conferida. Fonte em
+  `variantes/v16_3_2/scripts`; pacote em `downloads/v16_3_2/agregacao_uf_v16_3_2.zip`.
 
 ## Classificação do vertimento (v16_3_2)
 

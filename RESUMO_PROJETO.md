@@ -372,9 +372,11 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
 
 ## Variante v16_3_2 — somas pelo efeito no CMO e gargalo dividido pela causa (14/12/2026)
 
-**Onde está:** só no computador do usuário (`C:\Estudo Curtailment\agregacao_uf_v16_3_2\agregacao_uf`), ainda
-**não** está em `scripts/` nem em `downloads/` deste repositório (por decisão do usuário, nesta atualização só a
-documentação foi enviada). Partiu de uma cópia da v16_3_1 (`agregacao_uf_v16_3_1_sem_isoladas`), que não foi alterada.
+**Onde está:** fonte em `variantes/v16_3_2/scripts` (scripts auxiliares da sessão em `variantes/v16_3_2/ferramentas`:
+atualização da apresentação, validação da decomposição do CMO, diagnósticos, teste com poucos cenários, medição da
+tolerância e `build_2036.py`); pacote `downloads/v16_3_2/agregacao_uf_v16_3_2.zip` (78 arquivos, mesmas tabelas de
+`downloads/tabelas_PDE2036_Ano2026_corrigido`). No computador do usuário: `C:\Estudo Curtailment\agregacao_uf_v16_3_2`.
+Partiu de uma cópia da v16_3_1 (`variantes/v16_3_1_sem_isoladas`, idêntica à local), que não foi alterada.
 Caso: `C:\Estudo Curtailment\PDE_2036_Ano_2036`, ano 2036, 100 cenários. Resultados v16_3_2 em `resultados_uf`;
 backup da v16_3_1 em `resultados_uf_v16_3_1`.
 
@@ -439,7 +441,7 @@ no NE crescendo com a distância (CE > RN > PB > PI > MG), padrão de perdas. O 
   conteúdo de formas existentes: 40 figuras, tabelas e gráficos nativos (slides 6–10, 12, 14, 16, 18, 23),
   mensagens e notas; slide 8 = "Separação de preço sem limite no deck: complexo solar RALTO (PB)". Backups
   `... - antes das notas.pptx` e `... - antes da v16_3_2.pptx`. Scripts auxiliares em
-  `agregacao_uf_v16_3_2\ferramentas\` (no computador do usuário).
+  `variantes/v16_3_2/ferramentas` (também em `agregacao_uf_v16_3_2\ferramentas\` no computador do usuário).
 
 ### Explicações dadas ao usuário nesta etapa
 - CMO da barra = valor de 1 MW a mais naquele ponto; barra muito mais barata que o SIN = energia presa. A diferença
@@ -460,5 +462,5 @@ no NE crescendo com a distância (CE > RN > PB > PI > MG), padrão de perdas. O 
 3. Cenários secos × úmidos: ENA (`enaf65`) e `inflow` não foram gravados (só .hdr); proxy ou pedir na próxima rodada;
    proposta de a etapa 14 gravar totais por cenário.
 4. Script "raio-x" de um momento (mês, cenário, hora).
-5. Otimizar as etapas 14 e 20; pedir `cmgcir` e `enaf65` ao SDDP; subir a v16_3_2 para `scripts/`/`downloads/`.
+5. Otimizar as etapas 14 e 20; pedir `cmgcir` e `enaf65` ao SDDP.
 6. Títulos dos slides 16 e 18 quebram em duas linhas (já era assim).
