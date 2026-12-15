@@ -1,7 +1,7 @@
 # Resumo do projeto: vertimento (curtailment) renovável por estado a partir do SDDP
 
 Documento para dar continuidade ao trabalho em um novo projeto do Claude, sem perder contexto.
-Atualizado em 29/11/2026 (etapa 13 — estado × vizinhos; etapa 12 — somas de circuitos — e deck novo PDE 2036, seção 5.1).
+Atualizado em 14/12/2026 (variante v16_3_2: somas de circuitos pelo efeito no CMO, etapa 14 com o gargalo dividido pela causa e o "sem elemento" com nome; apresentação de resultados de 2036; ver a última seção).
 
 ---
 
@@ -369,3 +369,96 @@ Depois de testar e esclarecer dúvidas, a ideia é levar a GD também para as ve
   motivo_restricao_periodos.csv) e etapa 22 NOVA graficos_periodos.py (resultados_uf\periodos\<arq>: resumo_SIN,
   geracao_vertimento_tecnologia_SIN, classificacao_mes_SIN, subsistemas, estados, hidreletricas, resumo_periodo.csv).
   Apresentação: seção "Mês a mês" + uma seção por período.
+
+## Variante v16_3_2 — somas pelo efeito no CMO e gargalo dividido pela causa (14/12/2026)
+
+**Onde está:** só no computador do usuário (`C:\Estudo Curtailment\agregacao_uf_v16_3_2\agregacao_uf`), ainda
+**não** está em `scripts/` nem em `downloads/` deste repositório (por decisão do usuário, nesta atualização só a
+documentação foi enviada). Partiu de uma cópia da v16_3_1 (`agregacao_uf_v16_3_1_sem_isoladas`), que não foi alterada.
+Caso: `C:\Estudo Curtailment\PDE_2036_Ano_2036`, ano 2036, 100 cenários. Resultados v16_3_2 em `resultados_uf`;
+backup da v16_3_1 em `resultados_uf_v16_3_1`.
+
+### Por que (investigação do "gargalo sem elemento identificado", etapa 20, 2.328 GWh em 2036)
+- **~1.661 GWh: complexo solar RALTO (PB)** — 15 usinas em 5 barras de 34,5 kV (SLUZI-UFV034, ALT12BUFV034,
+  ALTB31UFV034, ALTB11UFV034, ALT12AUFV034). No `cmgbus` o lado de 34,5 kV fica em −10 $/MWh e a RALTO 500 kV no
+  preço do sistema; o preço separa entre os pontos ALTT11/ALTT12 do trafo de 3 enrolamentos, num ramo **sem limite
+  no deck** (99999); fluxo 0 MW no trafo RALTO–ALTT11 (`transformer_flow`). Não é capacidade (ALTB31: 100 MW atrás de
+  400 MW, preso igual). Suspeita: representação do trafo de 3 enrolamentos (ramos RALTO–ALTT11/31 com X = −0,474).
+  **A conferir no deck.**
+- **~620 GWh: CE, RN, PB, PE e parte do PI** — presos pelas somas EXPNE / NE→SE / NE→IMP / NNSE→SE (em 100% do
+  vertimento dessas usinas com barra barata havia uma soma do NE com `cmgsuc` ≠ 0), mas o lado preso das somas era
+  formado só pelos **estados das pontas** dos circuitos (EXPNE → BA, PI; NE→SE → BA). Defeito da regra, não do deck.
+- **~45 GWh: PI e BA de madrugada** — barra só 1–2 $/MWh abaixo do SIN, nenhuma soma do NE no limite (só MAD→SE e
+  XI→MAN); padrão de perdas; efeito da tolerância de 1 $/MWh.
+- Tentativas descartadas: lado preso pelo subsistema (com filtro de 25%) — o usuário pediu **nada inventado, só deck
+  e resultados**; lado preso pelo corte da rede — as somas não contêm todos os caminhos paralelos (não separam a rede).
+
+### Validação (antes de mudar o pacote)
+Despacho DC: B·π = A·Y·m (π = CMO das barras; B = A·Y·Aᵀ com as reatâncias do deck; m = custo marginal dos circuitos
+no limite + Σ cmgsuc × coeficiente da soma). Ajustando λ por parte conexa, ν das somas e μ dos circuitos no limite
+(≥ 99%) por mínimos quadrados contra o `cmgbus`, em 32 horas de 2036 (8 delas com o CE muito barato e soma do NE no
+limite): CMO de 99% das barras reproduzido a menos de 0,1–5 $/MWh; ν ajustado = `cmgsuc` (ex.: EXPNE −357,39 ×
+−357,32; NE→SE −455,13 × −455,09 $/MWh). RALTO não é reproduzido (resíduo = o preço inteiro). Resíduo de 0,3–3 $/MWh
+no NE crescendo com a distância (CE > RN > PB > PI > MG), padrão de perdas. O SDDP **não gravou** `cmgcir.bin`
+(custo marginal dos circuitos) nem `cirflw.bin`.
+
+### O que mudou (arquivos)
+- `ptdf_somas.py` (novo): vetor de efeito de cada soma, e_s = B⁺·A·Y·c_s (rede de 1/1 do ano: `circuitos_do_ano`
+  + reatâncias de dcirc/dtrans com mcirc/mtrans até a data; coeficientes de `sumcircelements.dat`). **Parcela** da
+  soma no CMO da usina = cmgsuc×1000 × (e_s(barra) − e_s(referência)), referência com os mesmos pesos do CMO de
+  referência do SIN (carga, sem áreas isoladas). `presas_pela_soma`: preço caiu (> tol), parcela ≤ −tol, maior
+  parcela entre as somas e maior que o resto (queda − Σ parcelas das somas). Usa scipy se houver; senão numpy denso
+  (~15 s, ~3 GB). Usinas sem barra na rede (6 ren, 5 hid) ou sem cmgsuc: regra antiga por estado.
+- `escolha_elemento.py` (novo): `montar_circuitos`, `circuitos_no_limite`, `melhor_circuito` (código da etapa 20
+  movido sem mudar a lógica), `Ilhas` (ilha de preço da hora) e `SemRestricao` (separação × perdas).
+- `classificacao_vertimento.py` (etapa 14): o gargalo (fora a conexão) é dividido entre **soma** e **rede** pela mesma
+  escolha da etapa 20; "soma" só quando o preço caiu (antes: preço não caiu + estado na lista). Grava
+  `somas_responsaveis_estados.csv`; regrava `somas_circuitos\resumo_somas.csv/png` (etapa 12) usina a usina.
+- `motivo_restricao.py` (etapa 20): usa o módulo comum; o "sem elemento" vira **"separação de preço sem limite no
+  deck"** (elemento = circuito de borda da ilha de preço da usina, maior ΔCMO, não está no limite) ou **"diferença de
+  preço por perdas (sem separação)"** (usina na ilha de preço principal); razão ONS renomeada "Confiabilidade
+  elétrica: sem restrição no limite (separação sem limite no deck ou perdas)".
+- `conferencia.py`: checagem D (etapa 6 × 14) = conexão + rede + soma. `LEIAME.txt` e `rodar_tudo.bat` (CRLF) com a
+  v16_3_2. **Rodar a partir da etapa 12.**
+
+### Resultados 2036 (v16_3_1 → v16_3_2)
+- Etapa 14, SIN renovável: rede 14,6% → 8,6%; soma 1,2% → 6,1%; excesso 83,1% → 84,3%; conexão e operativa iguais.
+  Hidrelétrico: rede 33,5% → 30,7%; soma 4,7% → 2,9%; excesso 19,7% → 22,1%; operativa 28,3% → 30,6% (a regra antiga
+  marcava como "soma" hidrelétricas de RO com preço igual ao do SIN, pela MAD→SE).
+- Por estado (renovável, GWh, rede / soma): RN 307→2 / 0→305; CE 247→1 / 0→246; PI 489→39 / 78→450;
+  BA 321→46 / 192→275; PE 23→3 / 0→20; PB 1.741→1.523 (RALTO) / 0→218; MG e GO sem mudança.
+- Etapa 20, SIN (GWh): sem elemento 2.328 → 0; sem restrição no limite 1.654 (RALTO 1.522 + perdas 75); elemento
+  identificado 1.117 → 1.519; EXPNE 581 → 1.209 (maior elemento); NE→IMP 324 → 18.
+- Conferência: 41 OK, 2 ATENÇÃO (já existiam: 8.760 × 8.784 horas; tecnologias dos mapas 0,97%), 0 FALHOU.
+- Tempo: etapa 14 ~100 min (antes ~30), etapa 20 ~98 min (antes ~23); memória até ~12 GB. Uma rodada em segundo plano
+  foi encerrada por falta de memória; rodar numa janela própria do Windows.
+
+### Apresentação de resultados de 2036
+- `C:\Estudo Curtailment\Apresentação Resultados 2036.pptx` (42 slides, editada pelo usuário). Gerada no início por
+  `build_2036.py` (não usar mais: recria tudo e apaga as edições). Atualizada com a v16_3_2 por script que só troca
+  conteúdo de formas existentes: 40 figuras, tabelas e gráficos nativos (slides 6–10, 12, 14, 16, 18, 23),
+  mensagens e notas; slide 8 = "Separação de preço sem limite no deck: complexo solar RALTO (PB)". Backups
+  `... - antes das notas.pptx` e `... - antes da v16_3_2.pptx`. Scripts auxiliares em
+  `agregacao_uf_v16_3_2\ferramentas\` (no computador do usuário).
+
+### Explicações dadas ao usuário nesta etapa
+- CMO da barra = valor de 1 MW a mais naquele ponto; barra muito mais barata que o SIN = energia presa. A diferença
+  de preço é dividida em parcelas (custo marginal de cada restrição ativa × quanto do MW extra da usina passa por
+  ela); a maior parcela é a causa. Exemplo usado: jun/2036, cen. 6, Tianguá II (CE) 6 × MG 455 $/MWh; NE→SE 278,
+  NE→IMP 161, resto 10 → soma NE→SE.
+- Conexão (trafo/linha só da usina) × rede (linha/trafo da malha ou com carga) × soma de circuitos (limite de
+  intercâmbio sobre vários circuitos): trafo pode ser conexão ou rede.
+- Tolerância de 1 $/MWh: escolha de modelagem do pacote; o ONS classifica pelo motivo operativo, sem comparar preço
+  por barra (o CMO/PLD oficial é por submercado).
+- Os 100 cenários são classificados hora a hora e só depois somados (÷ 100).
+
+### Pendências
+1. **Tolerância:** medir o vertimento por faixa de diferença de preço (1–2, 2–3, 3–5 $/MWh…; script `tolerancia.py`,
+   interrompido por memória no último mês) e decidir entre 1 e ~3 $/MWh (Jupiá/SP e Mascarenhas/MG aparecem presas
+   por somas distantes em horas com diferença de 1–3 $/MWh).
+2. Conferir no deck o trafo de 3 enrolamentos do complexo RALTO.
+3. Cenários secos × úmidos: ENA (`enaf65`) e `inflow` não foram gravados (só .hdr); proxy ou pedir na próxima rodada;
+   proposta de a etapa 14 gravar totais por cenário.
+4. Script "raio-x" de um momento (mês, cenário, hora).
+5. Otimizar as etapas 14 e 20; pedir `cmgcir` e `enaf65` ao SDDP; subir a v16_3_2 para `scripts/`/`downloads/`.
+6. Títulos dos slides 16 e 18 quebram em duas linhas (já era assim).
