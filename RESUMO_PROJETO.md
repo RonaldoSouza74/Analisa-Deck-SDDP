@@ -1,7 +1,7 @@
 # Resumo do projeto: vertimento (curtailment) renovável por estado a partir do SDDP
 
 Documento para dar continuidade ao trabalho em um novo projeto do Claude, sem perder contexto.
-Atualizado em 14/12/2026 (variante v16_3_2: somas de circuitos pelo efeito no CMO, etapa 14 com o gargalo dividido pela causa e o "sem elemento" com nome; apresentação de resultados de 2036; ver a última seção).
+Atualizado em 16/12/2026 (variante v16_3_3: raio-x, cenários e horas, correção do Madeira, tolerância, nomes novos e mapas por subsistema; ver a última seção).
 
 ---
 
@@ -464,3 +464,46 @@ no NE crescendo com a distância (CE > RN > PB > PI > MG), padrão de perdas. O 
 4. Script "raio-x" de um momento (mês, cenário, hora).
 5. Otimizar as etapas 14 e 20; pedir `cmgcir` e `enaf65` ao SDDP.
 6. Títulos dos slides 16 e 18 quebram em duas linhas (já era assim).
+
+## Variante v16_3_3 — raio-x, cada cenário e cada hora, nomes novos e mapas por subsistema (16/12/2026)
+
+**Onde está:** fonte em `variantes/v16_3_3/scripts`; pacote `downloads/v16_3_3/agregacao_uf_v16_3_3.zip` (84 arquivos, com as
+tabelas de `downloads/tabelas_PDE2036_Ano2026_corrigido`); no computador do usuário,
+`C:\Estudo Curtailment\agregacao_uf_v16_3_3\agregacao_uf`. Partiu da v16_3_2, que não foi alterada (com GD, CMO do SIN sem áreas
+isoladas). **O usuário roda; não iniciar rodadas por conta própria. A rodada completa ainda não foi feita.**
+
+### Erro da v16_3_2 corrigido (Madeira)
+Jirau e Santo Antônio (RO) saíam como "gargalo de rede"/"separação sem limite", mas a soma **MAD→SE** estava no limite. Regra
+nova em `escolha_elemento.py` (`MembrosDasSomas`): se o preço separa num circuito membro de uma soma no limite, com sinal
+coerente, a causa é a soma. Teste com 3 cenários (GWh/ano): hidrelétrico rede 10.127 → 1.379 e soma 712 → 9.460; renovável quase
+igual. **Os números de rede × soma das hidrelétricas da v16_3_2 (e dos slides 3, 4, 19, 20, 23, 24, 37–40 e 42) não valem.**
+
+### O que mudou
+- `classificador.py` (novo): classificação única usada pelas etapas 14, 20, 23 e pelo raio-x.
+- `raio_x.py` + `rodar_raio_x.bat` (novos): um mês, dia, hora e cenário, sem média; Hora T = as 24 horas do dia, Cenário T =
+  todos os cenários. Não depende da rodada completa, salvo a comparação entre cenários (etapa 23).
+- `cenarios_horas.py` (novo, etapa 23) + `rodar_cenarios_horas.bat`: cada cenário e cada hora do dia, momentos críticos, duração
+  dos eventos e `tolerancia_faixas.csv`.
+- **Tolerância** para restrição elétrica: 3 $/MWh (antes 1); o `rodar_tudo.bat` pergunta 1 ou 3 e grava em
+  `resultados_uf\tolerancia_gargalo.txt`. Trocar a tolerância obriga a recomeçar da etapa 6 (automático). O "mesmo preço" entre
+  duas barras continua até 1 $/MWh. Teste com 3 cenários: hidrelétrico rede 1.379 → 641 e operativa 10.817 → 11.743 GWh.
+- O `rodar_tudo.bat` pergunta também se quer só as médias (M: etapas 1 a 22) ou tudo (até a 23).
+- **Nomes** nos gráficos e textos: gargalo → restrição elétrica (por conexão, por rede, por soma de circuitos); excesso →
+  restrição energética. Arquivos, pastas e colunas dos CSVs mantêm os nomes antigos. Nas etapas 6, 9, 10 e 11 (duas causas), a
+  restrição energética inclui a operativa.
+- **Mapas por subsistema do deck** (`subsistemas_mapa.py`; etapas 18, 19 e 20).
+- Mapa da rede das hidrelétricas: faltavam 19 usinas ligadas pelas unidades (Jupiá, Belo Monte, Jirau...); corrigido.
+- Balanços (etapa 10) sem os números acima das barras.
+
+### Testes
+Classificação com a regra nova desligada = v16_3_2 (3 cenários); etapas 14 e 20 antes × depois da troca de nomes idênticas
+(1 cenário); mapas com os resultados de 2036; perguntas do `rodar_tudo.bat`. **Não testados:** rodada completa com 100 cenários e
+o caso 2030. `variantes/v16_3_3/ferramentas`: teste com poucos cenários e troca de nomes. Os `.bat` precisam de CRLF
+(`.gitattributes` da variante).
+
+### Pendências
+1. Rodada completa pelo usuário: 2036 a partir da etapa 6; 2030 desde a etapa 1 (os `.bin` de 2030 estão na rede, no X:).
+2. Conferir (etapa 21 e `cenarios_horas\conferencia.txt`) e atualizar números, figuras e nomes da apresentação de 2036.
+   Cópia com figuras 2, 3, 4 e 19 corrigidas: `Apresentação Resultados 2036 - figuras corrigidas.pptx`.
+3. 2026 e 2030 foram rodados com tolerância de 1 $/MWh: usar a mesma nos anos comparados.
+4. Trafo de 3 enrolamentos do complexo RALTO (PB); cenários secos × úmidos.

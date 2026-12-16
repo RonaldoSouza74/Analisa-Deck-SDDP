@@ -7,19 +7,22 @@ Análise do vertimento (curtailment) de renováveis e hidrelétricas no SIN a pa
   trabalho; a última seção é a mais recente).
 - **Pacote de scripts:** `scripts/` (linha principal) e `variantes/` (variantes); passo a passo em
   `scripts/LEIAME.txt`. Pacotes para baixar em `downloads/`.
-- **Situação em 14/12/2026:** versão em uso **v16_3_2** (somas de circuitos pelo efeito no CMO de cada barra, etapa 14
-  com o gargalo dividido em conexão / rede / soma pela mesma regra da etapa 20, e o antigo "sem elemento
-  identificado" com nome). Rodada completa do PDE 2036 (ano 2036, 100 cenários) feita e conferida. Fonte em
-  `variantes/v16_3_2/scripts`; pacote em `downloads/v16_3_2/agregacao_uf_v16_3_2.zip`.
+- **Situação em 16/12/2026:** versão mais recente **v16_3_3** (raio-x de um momento, cada cenário e cada hora, correção
+  do Madeira, tolerância de 1 ou 3 $/MWh, nomes novos e mapas por subsistema). Testada com poucos cenários; **a rodada
+  completa com 100 cenários ainda não foi feita**. Fonte em `variantes/v16_3_3/scripts`; pacote em
+  `downloads/v16_3_3/agregacao_uf_v16_3_3.zip`. Última rodada completa do PDE 2036: v16_3_2 (14/12/2026), com a divisão
+  rede × soma das hidrelétricas errada em RO (ver o resumo).
 
-## Classificação do vertimento (v16_3_2)
+## Classificação do vertimento (v16_3_3)
 
 Para cada usina, hora e cenário:
-1. O CMO da barra da usina está mais de 1 $/MWh abaixo da referência do SIN (média do CMO das barras ponderada pela
-   carga, sem as áreas isoladas)? Se não → passo 3.
-2. Se está: conexão da própria usina no limite → **gargalo de conexão**; senão a queda de preço é dividida em
-   parcelas (cada soma de circuitos no limite = `cmgsuc` × efeito da soma na barra, calculado com a rede do deck;
-   mais o resto) e a maior causa decide: soma → **gargalo por soma de circuitos**; linha/trafo → **gargalo de rede**.
-3. Preço não caiu: CMO do SIN ≤ 20 $/MWh → **excesso no sistema**; > 20 → **restrição operativa**.
+1. O CMO da barra da usina está abaixo da referência do SIN em mais que a tolerância (3 $/MWh, ou 1 se escolhido no
+   `rodar_tudo.bat`)? Referência = média do CMO das barras ponderada pela carga, sem as áreas isoladas. Se não → passo 3.
+2. Se está: conexão da própria usina no limite → **restrição elétrica por conexão**; senão a queda de preço é dividida em
+   parcelas (cada soma de circuitos no limite = `cmgsuc` × efeito da soma na barra, calculado com a rede do deck; mais o
+   resto) e a maior causa decide: soma → **restrição elétrica por soma de circuitos**; linha/trafo → **restrição elétrica
+   por rede**. Se o preço separa num circuito que é membro de uma soma no limite, a causa é a soma.
+3. Preço não caiu: CMO do SIN ≤ 20 $/MWh → **restrição energética**; > 20 → **restrição operativa**.
 
+Até a v16_3_2 os nomes eram gargalo de conexão / de rede / por soma de circuitos e excesso no sistema.
 Os totais somam todas as horas e cenários e dividem pelo número de cenários.
