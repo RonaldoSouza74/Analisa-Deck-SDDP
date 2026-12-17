@@ -1,0 +1,108 @@
+"""Pasta onde ficam as tabelas (.csv) e o mapa_uf.json.
+
+Rodando normalmente (.py/.pyc): a pasta deste script.
+Rodando como executável (PyInstaller ou Nuitka): a pasta do .exe.
+"""
+import os
+import sys
+
+
+def _empacotado():
+    """True quando rodando como executável compilado (PyInstaller ou Nuitka)."""
+    if getattr(sys, 'frozen', False):           # PyInstaller (e Nuitka recente)
+        return True
+    if '__compiled__' in globals():             # Nuitka
+        return True
+    exe = os.path.basename(sys.executable or '').lower()
+    return 'python' not in exe                   # executável próprio (ex.: analisa.exe)
+
+
+def pasta_base():
+    if _empacotado():
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+# ----------------------------------------------------------------------------
+# Geração distribuída (MMGD = GD solar, OMGD = outras GD)
+# ----------------------------------------------------------------------------
+# INCLUIR_GD = True: a GD entra em TODAS as contas, inclusive no vertimento renovável (vergnd), na
+# classificação gargalo x excesso, nos balanços, nos gráficos por tecnologia e nas apresentações.
+# INCLUIR_GD = False: o vertimento da GD fica de fora (como até a v16); a geração dela sempre conta.
+INCLUIR_GD = True
+TECS_GD = ('GD Solar', 'Outras GD')
+TXT_GD = 'com GD' if INCLUIR_GD else 'sem GD'
+TXT_GD_LONGO = ('com a geração distribuída (MMGD/OMGD)' if INCLUIR_GD
+                else 'sem a geração distribuída (MMGD/OMGD)')
+
+
+def eh_gd(nome, tecnologia=''):
+    """True para usina de geração distribuída (pela tecnologia da tabela ou pelo prefixo MMGD/OMGD do nome)."""
+    return tecnologia in TECS_GD or str(nome).strip().upper().startswith(('MMGD', 'OMGD'))
+
+
+def fora_do_vertimento(nome, tecnologia=''):
+    """True se o vertimento desta usina deve ficar fora das contas (só a GD, e só se INCLUIR_GD = False)."""
+    return (not INCLUIR_GD) and eh_gd(nome, tecnologia)
+TXT_GD_METODO = ('• A geração distribuída (MMGD/OMGD) ENTRA no vertimento e em todas as contas (no deck ela tem custo '
+                 'de corte 11 $/MWh, contra 10 das centralizadas).' if INCLUIR_GD else
+                 '• A geração distribuída (MMGD/OMGD) fica fora do vertimento: na operação real ela não é cortada '
+                 '(no deck tem custo de corte 11 $/MWh, contra 10 das centralizadas).')
+TXT_GD_METODO_CURTO = ('• A geração distribuída (MMGD/OMGD) entra no vertimento, como as outras renováveis.' if INCLUIR_GD
+                       else '• A geração distribuída (MMGD/OMGD) fica fora: na operação real ela não é cortada.')
+
+
+# ----------------------------------------------------------------------------
+# v16_3_1: horas escolhidas para os resultados por hora (perguntadas no rodar_tudo.bat)
+# ----------------------------------------------------------------------------
+HORAS_PADRAO = '13 19'
+ARQ_HORAS = 'horas_analise.txt'          # gravado em resultados_uf pelo rodar_tudo; as etapas leem dele
+MAX_PERIODOS = 4
+
+
+def ler_periodos(texto):
+    """Texto -> lista de períodos dict(rot, horas, idx, desc, arq).
+    Horas de 1 a 24, como nos gráficos (hora 19 = das 18h às 19h). Separe por espaço, vírgula ou ponto e
+    vírgula; faixa com hífen: '19' = só a hora 19; '18-22' = horas 18 a 22 (das 17h às 22h); '13 18-22' =
+    os dois períodos; '22-2' passa da meia-noite (horas 22, 23, 24, 1 e 2). Até 4 períodos."""
+    import re
+    out, erros = [], []
+    for tok in re.split(r'[\s,;]+', (texto or '').strip().lower().replace('h', '')):
+        if not tok:
+            continue
+        m = re.fullmatch(r'(\d{1,2})(?:-(\d{1,2}))?', tok)
+        if not m or not 1 <= int(m.group(1)) <= 24 or (m.group(2) and not 1 <= int(m.group(2)) <= 24):
+            erros.append(tok)
+            continue
+        a = int(m.group(1))
+        b = int(m.group(2)) if m.group(2) else a
+        horas = list(range(a, b + 1)) if a <= b else list(range(a, 25)) + list(range(1, b + 1))
+        rot = f'{a}h' if a == b else f'{a}-{b}h'
+        desc = (f'hora {a} (das {a - 1}h às {a}h)' if a == b else
+                f'horas {a} a {b} (das {a - 1}h às {b}h)')
+        if rot not in [p['rot'] for p in out]:
+            out.append(dict(rot=rot, horas=horas, idx=[h - 1 for h in horas], desc=desc, arq=rot.replace('-', 'a')))
+    if erros:
+        print(f'  AVISO: horas não entendidas e ignoradas: {" ".join(erros)} (use, por exemplo: 19  ou  18-22  ou  13 18-22)')
+    if len(out) > MAX_PERIODOS:
+        print(f'  AVISO: só os {MAX_PERIODOS} primeiros períodos de horas serão usados')
+        out = out[:MAX_PERIODOS]
+    return out
+
+
+def periodos_do_caso(pasta_res, texto=None):
+    """Períodos escolhidos: o texto dado; senão o gravado em <resultados_uf>\\horas_analise.txt pelo rodar_tudo;
+    senão o padrão (13 e 19)."""
+    if texto is None:
+        arq = os.path.join(pasta_res, ARQ_HORAS)
+        if os.path.exists(arq):
+            with open(arq, encoding='utf-8') as f:
+                texto = f.readline().strip()
+    p = ler_periodos(texto if texto else HORAS_PADRAO)
+    return p or ler_periodos(HORAS_PADRAO)
+
+
+def gravar_periodos(pasta_res, texto):
+    os.makedirs(pasta_res, exist_ok=True)
+    with open(os.path.join(pasta_res, ARQ_HORAS), 'w', encoding='utf-8') as f:
+        f.write((texto or HORAS_PADRAO).strip() + '\n')
