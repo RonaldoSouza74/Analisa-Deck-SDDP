@@ -36,6 +36,10 @@ VERSÃO v16_3_4 (v16_3_3 + regra da classificação DUPLA)
       resultados_uf_v16_3_4\elementos_cenario\cen<NNN>_<horas>: tabela_elementos_mes_<horas>.png e .csv e os arquivos da
       etapa 20 desse cenário. Sem --cenario a etapa 20 é a mesma de antes. Conferido: cenário 50, junho, hora 13, soma
       NE->SE = o mesmo MW da classificação da etapa 14 (eólica + solar + GD solar).
+   8) PRIVACIDADE: o caminho da pasta do pacote não é mais gravado no log_rodar_tudo.txt (que fica na pasta do caso,
+      junto dos resultados). Onde ele apareceria (linha de comando da etapa 2, mensagens de erro e avisos do Python), sai
+      "[pasta do pacote]". Quem abrir a pasta do caso não descobre onde estão os scripts. Os resultados não mudam.
+      Logs de rodadas anteriores (feitos antes desta mudança) continuam com o caminho antigo.
 
 VERSÃO v16_3_3 (v16_3_2 + cada cenário e cada hora + raio-x de um momento + correção do Madeira)
    1) RAIO-X DE UM MOMENTO (rodar_raio_x.bat / raio_x.py): escolha o mês, o dia, a hora (1 a 24) e o cenário (1 a 100).

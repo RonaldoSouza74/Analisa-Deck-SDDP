@@ -8,9 +8,23 @@ para o .bat saber se a etapa deu certo.
 """
 import datetime
 import os
+import re
 import runpy
 import sys
 import traceback
+
+# Privacidade (v16_3_4): o caminho da pasta do pacote nunca é gravado no log (que fica na pasta do caso,
+# junto dos resultados). Onde ele apareceria (linha de comando da etapa 2, mensagens de erro do Python,
+# avisos), sai "[pasta do pacote]". Vale também para o que aparece na janela.
+PACOTE = os.path.dirname(os.path.abspath(__file__))
+TROCA_PACOTE = '[pasta do pacote]'
+_RE_PACOTE = re.compile(r'[\\/]+'.join(re.escape(p) for p in re.split(r'[\\/]+', PACOTE) if p)
+                        + r'(?:[\\/]+\.(?![\w.]))?', re.IGNORECASE)
+
+
+def esconde_pacote(texto):
+    """Troca o caminho da pasta do pacote (com \\ ou /, maiúsculas ou minúsculas) por [pasta do pacote]."""
+    return _RE_PACOTE.sub(lambda m: TROCA_PACOTE, texto) if isinstance(texto, str) else texto
 
 
 class Duplicador:
@@ -20,6 +34,7 @@ class Duplicador:
         self.tela, self.arquivo = tela, arquivo
 
     def write(self, texto):
+        texto = esconde_pacote(texto)
         try:
             self.tela.write(texto)
         except UnicodeEncodeError:
@@ -44,7 +59,7 @@ def main():
         f_teste = open(log, 'a', encoding='utf-8')
         f_teste.close()
     except OSError as e:
-        print(f'AVISO: não consegui gravar no log {log} ({e}); sigo mostrando só na tela.')
+        print(esconde_pacote(f'AVISO: não consegui gravar no log {log} ({e}); sigo mostrando só na tela.'))
         log = os.devnull
     with open(log, 'a', encoding='utf-8') as f:
         tela_out, tela_err = sys.stdout, sys.stderr

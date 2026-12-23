@@ -50,6 +50,19 @@ FERRAMENTAS = {m.__name__: m for m in (
     comparar_versoes)}
 
 
+def _esconde_pacote():
+    """Privacidade (v16_3_4): troca o caminho da pasta do programa por [pasta do pacote] no log."""
+    import re
+    from _base import pasta_base
+    pac = pasta_base()
+    rx = re.compile(r'[\\/]+'.join(re.escape(p) for p in re.split(r'[\\/]+', pac) if p)
+                    + r'(?:[\\/]+\.(?![\w.]))?', re.IGNORECASE)
+    return lambda t: rx.sub(lambda m: '[pasta do pacote]', t) if isinstance(t, str) else t
+
+
+_ESCONDE = _esconde_pacote()
+
+
 class _Tee:
     """Escreve ao mesmo tempo na tela e no arquivo de log."""
 
@@ -57,6 +70,7 @@ class _Tee:
         self.tela, self.arquivo = tela, arquivo
 
     def write(self, texto):
+        texto = _ESCONDE(texto)
         try:
             self.tela.write(texto)
         except UnicodeEncodeError:
