@@ -7,13 +7,13 @@ Análise do vertimento (curtailment) de renováveis e hidrelétricas no SIN a pa
   trabalho; a última seção é a mais recente).
 - **Pacote de scripts:** `scripts/` (linha principal) e `variantes/` (variantes); passo a passo em
   `scripts/LEIAME.txt`. Pacotes para baixar em `downloads/`.
-- **Situação em 16/12/2026:** versão mais recente **v16_3_3** (raio-x de um momento, cada cenário e cada hora, correção
-  do Madeira, tolerância de 1 ou 3 $/MWh, nomes novos e mapas por subsistema). Testada com poucos cenários; **a rodada
-  completa com 100 cenários ainda não foi feita**. Fonte em `variantes/v16_3_3/scripts`; pacote em
-  `downloads/v16_3_3/agregacao_uf_v16_3_3.zip`. Última rodada completa do PDE 2036: v16_3_2 (14/12/2026), com a divisão
-  rede × soma das hidrelétricas errada em RO (ver o resumo).
+- **Situação em 23/12/2026:** versão mais recente **v16_3_4** (v16_3_3 + classe **restrição elétrica dupla**, quando a
+  soma de circuitos e uma linha/trafo no limite reduzem, cada uma, o CMO da barra em 3 $/MWh ou mais). Rodada completa do
+  PDE 2036 (100 cenários) feita a partir da etapa 14 em 22/12/2026, com as horas 14-17 e 18-22. Fonte em
+  `variantes/v16_3_4/scripts`; pacote em `downloads/v16_3_4/agregacao_uf_v16_3_4.zip`. A v16_3_3 continua disponível
+  (`variantes/v16_3_3`) para comparação; a escolha entre as duas ainda não foi feita.
 
-## Classificação do vertimento (v16_3_3)
+## Classificação do vertimento (v16_3_3; v16_3_4 no fim)
 
 Para cada usina, hora e cenário:
 1. O CMO da barra da usina está abaixo da referência do SIN em mais que a tolerância (3 $/MWh, ou 1 se escolhido no
@@ -23,6 +23,11 @@ Para cada usina, hora e cenário:
    resto) e a maior causa decide: soma → **restrição elétrica por soma de circuitos**; linha/trafo → **restrição elétrica
    por rede**. Se o preço separa num circuito que é membro de uma soma no limite, a causa é a soma.
 3. Preço não caiu: CMO do SIN ≤ 20 $/MWh → **restrição energética**; > 20 → **restrição operativa**.
+
+Na **v16_3_4** o passo 2 muda: depois da conexão, calcula-se o efeito da soma no limite (`cmgsuc` × efeito da soma na barra)
+e o da linha/trafo no limite (diferença de CMO entre as pontas do circuito). Só a soma ≥ 3 → **soma**; só a linha ≥ 3 →
+**rede**; as duas → **dupla** (nos mapas e tabelas de elementos o MWh vai para o elemento de maior redução); nenhuma →
+**rede sem circuito no limite**. A regra da "metade da queda" deixa de existir.
 
 Até a v16_3_2 os nomes eram gargalo de conexão / de rede / por soma de circuitos e excesso no sistema.
 Os totais somam todas as horas e cenários e dividem pelo número de cenários.

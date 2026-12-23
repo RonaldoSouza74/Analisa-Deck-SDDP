@@ -1,7 +1,7 @@
 # Resumo do projeto: vertimento (curtailment) renovável por estado a partir do SDDP
 
 Documento para dar continuidade ao trabalho em um novo projeto do Claude, sem perder contexto.
-Atualizado em 16/12/2026 (variante v16_3_3: raio-x, cenários e horas, correção do Madeira, tolerância, nomes novos e mapas por subsistema; ver a última seção).
+Atualizado em 23/12/2026 (variante v16_3_4: classe restrição elétrica dupla, montante nos mapas, mapa e tabela de elementos de um cenário; rodada completa de 2036; ver a última seção).
 
 ---
 
@@ -507,3 +507,34 @@ o caso 2030. `variantes/v16_3_3/ferramentas`: teste com poucos cenários e troca
    Cópia com figuras 2, 3, 4 e 19 corrigidas: `Apresentação Resultados 2036 - figuras corrigidas.pptx`.
 3. 2026 e 2030 foram rodados com tolerância de 1 $/MWh: usar a mesma nos anos comparados.
 4. Trafo de 3 enrolamentos do complexo RALTO (PB); cenários secos × úmidos.
+
+## Variante v16_3_4 — restrição elétrica dupla e ferramentas de um cenário (21 a 23/12/2026)
+
+**Onde está:** fonte em `variantes/v16_3_4/scripts`; pacote `downloads/v16_3_4/agregacao_uf_v16_3_4.zip` (88 arquivos); no
+computador do usuário, `C:\Estudo Curtailment\agregacao_uf_v16_3_4\agregacao_uf` (com Git local). Partiu da v16_3_3, que não foi
+alterada; as duas ficam lado a lado para o usuário decidir depois. Grava em `<caso>\resultados_uf_v16_3_4`. **O usuário roda;
+não iniciar rodadas por conta própria.**
+
+### Regra nova (passo 2)
+Conexão primeiro. Depois: efeito da soma S = `cmgsuc` × efeito da soma na barra (ou membro da soma) e efeito da linha R = diferença
+de CMO entre as pontas de um circuito no limite. S ≥ 3 e R ≥ 3 → **dupla** (índice 5, cor #b0389a; nos mapas/tabelas de
+elementos da etapa 20 o MWh vai para o de maior redução); só S → soma; só R → rede; nenhum → rede sem circuito no limite. Sai a
+regra da "metade da queda". `REGRA_DUPLA` em `_base.py` (False = v16_3_3, testado idêntico).
+
+### Outras mudanças
+- Etapa 18: GWh (montante) nos mapas de intervalo de horas e `mapas\mapa_periodos.csv`.
+- `mapa_cenario.py` + `rodar_mapa_cenario.bat`: mapas de um cenário (mês/ano, dia, horas; estados e subsistemas).
+- `elementos_cenario.py` + `rodar_elementos_cenario.bat`: tabela "elementos da rede mês a mês" (como o slide 48) para um
+  cenário e uma hora/intervalo, sem média de cenários; usa a opção nova `--cenario` da etapa 20 (`motivo_restricao.py`), que sem
+  essa opção funciona como antes. Saída em `resultados_uf_v16_3_4\elementos_cenario\cen<NNN>_<horas>`.
+  Conferido: cenário 50, hora 13, junho, NE→SE = 208,07 + 201,11 + 4,44 = 413,6 MW, igual à classificação direta.
+
+### Rodada completa de 2036 (22/12/2026, etapas 14 a 23, horas 14-17 e 18-22)
+Renovável 25.040 GWh: conexão 246; rede 1.925; soma 1.452; dupla 74; energética 21.312; operativa 31. Hidrelétrico: conexão 4.638;
+rede 918; soma 9.230; dupla 0,3; energética 8.643; operativa 11.270. A v16_3_3 foi rodada com 12-15 e 18-21 (as horas diferem).
+Deck: `Apresentação Resultados 2036 - v16_3_4 (13h-17h e 17h-22h) - memoria de calculo.pptx` (100 slides).
+
+### Pendências
+1. Decidir entre v16_3_3 e v16_3_4; se as horas 14-17/18-22 não foram intencionais, rodar de novo a partir da etapa 14.
+2. Rótulos "dupla" e "operativa" se sobrepõem no funil do pacote (corrigido só no deck).
+3. 2030: copiar `resultados_uf` para `resultados_uf_v16_3_4` antes de rodar.
