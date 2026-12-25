@@ -1,7 +1,7 @@
 # Resumo do projeto: vertimento (curtailment) renovável por estado a partir do SDDP
 
 Documento para dar continuidade ao trabalho em um novo projeto do Claude, sem perder contexto.
-Atualizado em 23/12/2026 (variante v16_3_4: classe restrição elétrica dupla, montante nos mapas, mapa e tabela de elementos de um cenário; rodada completa de 2036; ver a última seção).
+Atualizado em 25/12/2026 (variantes v16_3_5 e v16_3_6: circuito no limite, só o RALTO sem circuito, corte sem classe fora, figuras .svg; ver a última seção).
 
 ---
 
@@ -538,3 +538,39 @@ Deck: `Apresentação Resultados 2036 - v16_3_4 (13h-17h e 17h-22h) - memoria de
 1. Decidir entre v16_3_3 e v16_3_4; se as horas 14-17/18-22 não foram intencionais, rodar de novo a partir da etapa 14.
 2. Rótulos "dupla" e "operativa" se sobrepõem no funil do pacote (corrigido só no deck).
 3. 2030: copiar `resultados_uf` para `resultados_uf_v16_3_4` antes de rodar.
+
+## Variantes v16_3_5 e v16_3_6 — circuito no limite, RALTO, corte sem classe fora e figuras editáveis (25/12/2026)
+
+**Onde está:** fonte em `variantes/v16_3_5/scripts` e `variantes/v16_3_6/scripts`; pacotes em `downloads/v16_3_5` e
+`downloads/v16_3_6`. Partiram da v16_3_4, que não foi alterada. Gravam em `resultados_uf_v16_3_5` e `resultados_uf_v16_3_6`.
+**O usuário roda; não iniciar rodadas por conta própria.**
+
+### Por que
+O usuário viu eólicas do RN com "restrição operativa" no mapa e pediu que todo corte tenha uma causa do deck. Investigação
+(2036): nenhuma restrição do deck liga as renováveis a um corte com preço alto (genctr só tem hidro, térmica e bateria; reserva
+idem; `ProbFal` = 0; circuitos de conexão sem `OutageProbability` nem contingência). Em 95% do corte "operativa" das eólicas
+(10 cenários) havia um circuito monitorado exatamente no limite a 2 ou 3 barras da usina, carregado por ela (PTDF): trafo
+MORRO--BA034/BROTAS-BA230, LT GOURO2-BA230/LARANJ-BA230, trafo DELFIN, LT CARCAR-RN230/AMAZON-RN230.
+
+### O que mudou (as duas)
+- **Regra do circuito no limite** (`ptdf_circuitos.py`, `classificador.py`): corte renovável operativa → restrição elétrica
+  (conexão ou rede) se houver circuito monitorado com fluxo ≥ 99% do limite até 4 barras e PTDF ≥ 0,10 no sentido do fluxo
+  (rede DC do deck, referência = pesos do CMO do SIN da hora).
+- **Rede sem circuito no limite:** fica só o RALTO (PB; separação nos pontos ALTT do trafo de 3 enrolamentos, ~1.480 GWh em
+  2036); os outros casos passam pelo mesmo teste e, sem circuito, saem.
+- **Corte fora da classificação:** sai dos mapas, gráficos e apresentações; `classificacao_vertimento/fora_da_classificacao.csv`
+  (por usina, mês e motivo) e `classificacao_parametros.txt`; a etapa 21 soma essa parte. Teste com 3 cenários: 8,3 GWh
+  (0,05%) na v16_3_5 e 37,6 GWh (0,20%) na v16_3_6. Hidrelétricas não mudam.
+- **Figuras editáveis:** toda figura .png sai também em .svg com os textos como texto (PowerPoint: inserir o .svg e
+  Converter em Forma).
+- Legendas sem classes de total zero; conferência: corrigido erro antigo na soma das tecnologias do mapa (contava a conexão).
+
+### Só na v16_3_5
+- Só eólica e solar no vertimento em todo o pacote (`TECS_VERTIMENTO`); textos dizem "eólica e solar"; rodar desde a etapa 1.
+- Restrição por conexão das renováveis nas contas e nos CSVs da classificação, mas fora das figuras, mapas e slides, com total
+  mostrado sem ela (`OCULTAR_CONEXAO_REN`). As etapas 1 a 13 não separam por tipo (totais com tudo).
+
+### Pendências
+1. Rodadas completas pelo usuário (v16_3_5 desde a etapa 1; v16_3_6 desde a 1 ou copiando a v16_3_4 e rodando da 14).
+2. RALTO: conferir no deck o trafo de 3 enrolamentos (reatância negativa, fluxo zero); possível erro de dado.
+3. Hidrelétricas: a "operativa" deve vir das defluências mínimas (`mntome*.dat`, 160 usinas) e da faixa de Itaipu (`genctr`).

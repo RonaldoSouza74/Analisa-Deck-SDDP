@@ -7,11 +7,13 @@ Análise do vertimento (curtailment) de renováveis e hidrelétricas no SIN a pa
   trabalho; a última seção é a mais recente).
 - **Pacote de scripts:** `scripts/` (linha principal) e `variantes/` (variantes); passo a passo em
   `scripts/LEIAME.txt`. Pacotes para baixar em `downloads/`.
-- **Situação em 23/12/2026:** versão mais recente **v16_3_4** (v16_3_3 + classe **restrição elétrica dupla**, quando a
-  soma de circuitos e uma linha/trafo no limite reduzem, cada uma, o CMO da barra em 3 $/MWh ou mais). Rodada completa do
-  PDE 2036 (100 cenários) feita a partir da etapa 14 em 22/12/2026, com as horas 14-17 e 18-22. Fonte em
-  `variantes/v16_3_4/scripts`; pacote em `downloads/v16_3_4/agregacao_uf_v16_3_4.zip`. A v16_3_3 continua disponível
-  (`variantes/v16_3_3`) para comparação; a escolha entre as duas ainda não foi feita.
+- **Situação em 25/12/2026:** duas versões novas, a partir da v16_3_4 (que continua disponível):
+  **v16_3_5** (só eólica e solar no vertimento) e **v16_3_6** (todas as fontes renováveis). As duas trazem a regra do
+  circuito no limite (teste PTDF), deixam só o RALTO na restrição elétrica por rede sem circuito no limite, retiram dos
+  gráficos o corte sem classe e gravam toda figura também em .svg editável. Na v16_3_5 a restrição por conexão das
+  renováveis fica nas contas e nos CSVs, mas não aparece nas figuras. Fonte em `variantes/v16_3_5/scripts` e
+  `variantes/v16_3_6/scripts`; pacotes em `downloads/v16_3_5` e `downloads/v16_3_6`. Testadas com 3 cenários;
+  rodada completa ainda não feita.
 
 ## Classificação do vertimento (v16_3_3; v16_3_4 no fim)
 
